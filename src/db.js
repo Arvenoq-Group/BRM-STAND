@@ -84,6 +84,7 @@ async function connectEmbedded() {
   // Carregado de forma dinâmica para não ser empacotado no deploy.
   const { PGlite } = await import(['@electric-sql', 'pglite'].join('/'));
   const dir = process.env.DATA_DIR === ':memory:' ? undefined : path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'), 'pg');
+  if (dir) require('node:fs').mkdirSync(path.dirname(dir), { recursive: true });
   const db = new PGlite(dir);
   const rows = (r) => r.rows;
   return {
