@@ -4,16 +4,19 @@
 const crypto = require('node:crypto');
 const { q, one, tx } = require('./db');
 const {
-  config, audit, HttpError, bad, str, emailOf, passwordOf, roleOf,
+  config, audit, HttpError, bad, str, emailOf, passwordOf, roleOf, isOwner, isSuper,
   hashPassword, checkPassword, createSession, clearSession, revokeSessions,
   rateLimit, accountDelay, accountFailed, accountOk, housekeeping, route,
 } = require('./core');
-const { ROLES, PERMISSIONS, scopesFor } = require('./permissions');
+const { ROLES, SUPER_LABEL, PERMISSIONS, scopesFor } = require('./permissions');
 const { photoUrl, phoneOf, standName, getSettings } = require('./profile');
 const { ownTerms, ruleText } = require('./commissions');
 
+// O super admin chega ao ecrã como proprietário, com a marca superAdmin. Só ele recebe a própria linha:
+// para o stand, a conta não existe.
 const publicUser = (u) => u && {
-  id: u.id, name: u.name, email: u.email, role: u.role, active: !!u.active,
+  id: u.id, name: u.name, email: u.email, role: u.role === 'superadmin' ? 'owner' : u.role, active: !!u.active,
+  ...(u.role === 'superadmin' ? { superAdmin: true } : {}),
   phone: u.phone || null, photo: photoUrl(u),
   goalCars: u.goal_cars ?? null, commissionType: u.commission_type || null, commissionValue: u.commission_value ?? null,
   mustChangePassword: !!u.must_change_password, lastLoginAt: u.last_login_at, createdAt: u.created_at,
@@ -43,7 +46,7 @@ route('GET', /^\/api\/state$/, async ({ req, user }) => {
     setupMode: setupNeeded ? setupMode(req) : null,
     user: publicUser(user),
     permissions: user ? scopesFor(user) : null,
-    roles: ROLES,
+    roles: isSuper(user) ? { ...ROLES, superadmin: SUPER_LABEL } : ROLES,
   };
 }, { public: true });
 
@@ -116,8 +119,8 @@ route('POST', /^\/api\/me\/password$/, async (ctx) => {
 }, { allowMustChange: true, permission: 'account.password' });
 
 // ---------------------------------------------------------------- utilizadores (proprietário)
-route('GET', /^\/api\/users$/, async () =>
-  (await q(`SELECT * FROM users ORDER BY active DESC, (role = 'owner') DESC, lower(name)`)).map(publicUser),
+route('GET', /^\/api\/users$/, async ({ user }) =>
+  (await q(`SELECT * FROM users ${isSuper(user) ? '' : "WHERE role <> 'superadmin'"} ORDER BY active DESC, (role <> 'seller') DESC, lower(name)`)).map(publicUser),
 { permission: 'users.manage' });
 
 route('POST', /^\/api\/users$/, async (ctx) => {
@@ -143,11 +146,13 @@ route('PATCH', /^\/api\/users\/(\d+)$/, async ({ req, user, params, body: b }) =
   const log = await tx(async (run) => {
     await lockUsers(run);
     const u = (await run('SELECT * FROM users WHERE id = $1', [id]))[0];
-    if (!u) throw new HttpError(404, 'Utilizador não encontrado.');
+    // Para quem não é super admin, a conta dele não existe: mesma resposta que um id inexistente.
+    if (!u || (u.role === 'superadmin' && !isSuper(user))) throw new HttpError(404, 'Utilizador não encontrado.');
     const name = 'name' in b ? str(b.name, 80, { required: true, label: 'Nome' }) : u.name;
     const email = 'email' in b ? emailOf(b.email) : u.email;
     const phone = 'phone' in b ? phoneOf(b.phone) : u.phone;
-    const role = 'role' in b ? roleOf(b.role) : u.role;
+    // O perfil de super admin não se muda pelo app (nem pelo próprio).
+    const role = u.role === 'superadmin' ? 'superadmin' : ('role' in b ? roleOf(b.role) : u.role);
     const active = 'active' in b ? !!b.active : u.active;
     // Meta mensal e comissão deste vendedor (vazio = sem meta, sem comissão).
     const own = ownTerms(b, u);
@@ -155,7 +160,7 @@ route('PATCH', /^\/api\/users\/(\d+)$/, async ({ req, user, params, body: b }) =
     if (email !== u.email && (await run('SELECT 1 FROM users WHERE email = $1 AND id <> $2', [email, id])).length) {
       throw new HttpError(409, 'Já existe um utilizador com este e-mail.');
     }
-    if (id === user.id && (role !== 'owner' || !active)) throw bad('Não pode retirar o seu próprio acesso de proprietário.');
+    if (id === user.id && (!isOwner({ role }) || !active)) throw bad('Não pode retirar o seu próprio acesso de proprietário.');
     const losesOwner = u.role === 'owner' && u.active && (role !== 'owner' || !active);
     if (losesOwner) {
       const owners = (await run(`SELECT COUNT(*)::int AS n FROM users WHERE role = 'owner' AND active`))[0].n;
@@ -186,7 +191,8 @@ route('POST', /^\/api\/users\/(\d+)\/reset-password$/, async (ctx) => {
   if (id === ctx.user.id) throw bad('Para a sua palavra-passe, use "A minha conta".');
   const hash = await hashPassword(passwordOf(ctx.body.password));
   const user = await ctx.recheck();
-  const u = (await q('UPDATE users SET password_hash = $1, must_change_password = TRUE WHERE id = $2 RETURNING name', [hash, id]))[0];
+  const guard = isSuper(user) ? '' : " AND role <> 'superadmin'";
+  const u = (await q(`UPDATE users SET password_hash = $1, must_change_password = TRUE WHERE id = $2${guard} RETURNING name`, [hash, id]))[0];
   if (!u) throw new HttpError(404, 'Utilizador não encontrado.');
   await revokeSessions(id);
   await audit(user.id, 'password_reset', `Palavra-passe de ${u.name} reposta.`);
@@ -197,9 +203,11 @@ route('GET', /^\/api\/permissions$/, () => ({ roles: ROLES, permissions: PERMISS
 
 // Registo de atividade. ?tipo=acessos mostra só entradas e tentativas; por omissão esconde-as,
 // para que uma vaga de tentativas falhadas não tape as alterações importantes.
-route('GET', /^\/api\/audit$/, ({ query }) => {
+route('GET', /^\/api\/audit$/, ({ query, user }) => {
   const access = `('login','logout','login_failed','login_flood')`;
-  const where = query.get('tipo') === 'acessos' ? `a.action IN ${access}` : `a.action NOT IN ${access}`;
+  let where = query.get('tipo') === 'acessos' ? `a.action IN ${access}` : `a.action NOT IN ${access}`;
+  // O que o super admin faz (entradas, alterações) não aparece no registo do stand.
+  if (!isSuper(user)) where += ` AND NOT EXISTS (SELECT 1 FROM users s WHERE s.id = a.user_id AND s.role = 'superadmin')`;
   return q(`SELECT a.id, a.action, a.detail, a.created_at AS "createdAt", u.name AS "userName"
             FROM audit a LEFT JOIN users u ON u.id = a.user_id WHERE ${where} ORDER BY a.id DESC LIMIT 100`);
 }, { permission: 'audit.view' });

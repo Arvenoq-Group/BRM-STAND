@@ -32,8 +32,9 @@ const audit = (userId, action, detail = null) =>
 /** Regista um acontecimento na ficha de um carro, cliente ou processo. `run` permite usar uma transação. */
 const history = (entity, entityId, userId, detail, run = q) =>
   run('INSERT INTO history (entity, entity_id, user_id, detail) VALUES ($1,$2,$3,$4)', [entity, entityId, userId ?? null, detail]);
+// O nome do super admin nunca sai no histórico: o acontecimento fica, sem autor (como os automáticos).
 const historyOf = (entity, entityId) =>
-  q(`SELECT h.id, h.detail, h.created_at AS "createdAt", u.name AS "userName"
+  q(`SELECT h.id, h.detail, h.created_at AS "createdAt", CASE WHEN u.role = 'superadmin' THEN NULL ELSE u.name END AS "userName"
      FROM history h LEFT JOIN users u ON u.id = h.user_id WHERE h.entity = $1 AND h.entity_id = $2 ORDER BY h.id DESC LIMIT 100`, [entity, entityId]);
 
 // ---------------------------------------------------------------- erros e validação
@@ -60,6 +61,9 @@ function passwordOf(v) {
   if (v.length > 200) throw bad('A palavra-passe é demasiado longa.');
   return v;
 }
+/** Proprietário ou super admin: quem vê e faz tudo no stand. */
+const isOwner = (u) => !!u && (u.role === 'owner' || u.role === 'superadmin');
+const isSuper = (u) => !!u && u.role === 'superadmin';
 const roleOf = (v) => {
   if (v !== 'owner' && v !== 'seller') throw bad('Perfil inválido.');
   return v;
@@ -260,7 +264,7 @@ async function handleApi(req) {
 }
 
 module.exports = {
-  config, audit, history, historyOf, HttpError, bad, str, emailOf, passwordOf, roleOf,
+  config, audit, history, historyOf, HttpError, bad, str, emailOf, passwordOf, roleOf, isOwner, isSuper,
   hashPassword, checkPassword, createSession, clearSession, currentUser, revokeSessions,
   rateLimit, accountDelay, accountFailed, accountOk, housekeeping,
   SECURITY_HEADERS, Binary, route, handleApi,

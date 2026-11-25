@@ -21,6 +21,7 @@ language: pt-PT
 |---|---|---|---|
 | 1 | Testar em produção tudo o que precisa de sessão iniciada: adicionar carro e fotografias, enviar um documento grande pelo telemóvel, ligar cliente a carro, aprovar e entregar | até hoje só foi conferido na cópia local | 2026-11-13 |
 | 2 | ~~Push para `Arvenoq-Group/BRM-STAND`~~ FEITO em 2026-11-25 pelo dono (`1cb5555`; local e GitHub iguais) | — | 2026-11-25 |
+| 6 | Autorizar a publicação do super admin e a promoção de `contact@nextwaveia.co` em produção | mexe na produção; a ordem é publicar e depois promover (ver NEXT-SESSION) | 2026-11-25 |
 | 3 | Trocar `PG_SSL_NO_VERIFY=1` por `DATABASE_CA_CERT` | tem de estar feito antes de entrarem dados reais de clientes | 2026-11-13 |
 | 4 | Decidir se fotografias e documentos passam para o Supabase Storage | hoje ficam na base de dados, e o plano gratuito tem 500 MB | 2026-11-13 |
 | 5 | Passar a Vercel para o plano pago antes de o stand usar o app | o plano gratuito é só para uso não comercial | 2026-11-13 |
@@ -45,7 +46,7 @@ Data: 2026-11-25. Corrida por: Claude.
 
 | Comando | Resultado |
 |---|---|
-| `npm test` | passou (56 de 56). Na primeira corrida um ficheiro falhou com "O servidor não arrancou"; na segunda passou tudo. O teste é instável |
+| `npm test` | passou (64 de 64, com os 8 do super admin). Antes, 56 de 56. Na primeira corrida um ficheiro falhou com "O servidor não arrancou"; na segunda passou tudo. O teste é instável |
 
 ## 5. O que ainda não está provado
 

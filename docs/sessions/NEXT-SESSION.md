@@ -12,12 +12,15 @@ Atualizado em 13/11/2026.
 - **Estoque** (13/11/2026): documentos do carro só para o proprietário, 11 fotografias padrão (a da frente é a capa), combustível e caixa, faixa de Reservado/Vendido/Entregue no cartão e botão de WhatsApp (partilha do sistema com a fotografia de capa; no computador abre o WhatsApp com o texto e descarrega a fotografia).
 - **Design:** proposta visual 01 (preto, vidro, vermelho) com menu flutuante e movimento, aprovada pelo dono em 13/11/2026.
 
+- **Super admin** (25/11/2026, pedido do dono): perfil acima do proprietário, para a conta da Arvenoq. Tem o acesso do proprietário em tudo, vê e gere os proprietários, e o stand não o vê: fora da lista de utilizadores, do ecrã de permissões, do registo de atividade, do ranking do painel e do nome nos históricos e nas fichas. O proprietário que tente editar ou repor a palavra-passe da conta recebe "Utilizador não encontrado". Não se cria pelo app: `node scripts/super-admin.js <email> [--producao] [--desfazer]`, que recusa se o stand ficasse sem proprietário ativo. Testes em `test/superadmin.test.mjs`.
+
 ## Como publicar
 
 `python3 scripts/publicar.py` (lê o token de `.env.local`). Um `git push` **não** publica: a Vercel gratuita não liga repositórios privados de organizações.
 
 ## Por fazer
 
+0. **Super admin em produção.** Publicar esta versão e, só depois, correr `node scripts/super-admin.js contact@nextwaveia.co --producao`. Por esta ordem: a versão antiga não conhece o perfil e deixaria a conta sem acesso. O script só promove se existir outro proprietário ativo.
 1. **Teste do dono em produção.** Nada do que precisa de sessão iniciada foi conferido em produção (só na cópia local): adicionar carro e fotografias, enviar um documento grande pelo telemóvel, ligar cliente a carro, aprovar e entregar.
 2. ~~**GitHub.**~~ Feito em 25/11/2026: o repositório `Arvenoq-Group/BRM-STAND` está igual ao publicado (`1cb5555`).
 3. **Certificado da base de dados.** Está `PG_SSL_NO_VERIFY=1`; trocar por `DATABASE_CA_CERT` antes de entrarem dados reais de clientes.
@@ -25,6 +28,10 @@ Atualizado em 13/11/2026.
 5. **V2 do documento:** avisos por WhatsApp ou e-mail e exportação do painel.
 
 ## Decisões tomadas sem o dono (pode reverter)
+
+- Super admin: o que ele faz continua nos históricos, sem autor (como a limpeza automática); no registo de atividade, as linhas dele não aparecem ao proprietário. Ações antigas da conta, de quando era proprietário, também ficam escondidas.
+- Super admin: não conta como proprietário. O stand tem sempre de ter um proprietário ativo próprio.
+- Limites conhecidos: se o super admin abrir clientes ou ligar carros em nome próprio, a ficha fica sem vendedor e textos como "Reservado por <nome>" ficam com o nome dele; e criar outro utilizador com o e-mail do super admin dá "Já existe um utilizador com este e-mail".
 
 - "Marca branca" nas páginas do vendedor: sem logótipo, nome ou telefone do stand; só o nome, a fotografia e o telefone do vendedor.
 - O valor da venda e a comissão continuam a ser calculados sobre o preço sugerido do carro, não sobre o preço do vendedor.

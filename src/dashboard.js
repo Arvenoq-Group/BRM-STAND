@@ -3,7 +3,7 @@
 
 const crypto = require('node:crypto');
 const { q, tx } = require('./db');
-const { config, audit, history, HttpError, route } = require('./core');
+const { config, audit, history, HttpError, route, isOwner } = require('./core');
 const { SITUATIONS, AVAILABILITY, carName, situationOf } = require('./cars');
 const { STATUS, BANK, STALE_DAYS } = require('./processes');
 const { REQUIRED } = require('./clients');
@@ -22,11 +22,11 @@ function since(period) {
 route('GET', /^\/api\/dashboard$/, async ({ user, query }) => {
   const period = Object.hasOwn(PERIODS, query.get('periodo') || '') ? query.get('periodo') : 'mes';
   const from = since(period);
-  const owner = user.role === 'owner';
+  const owner = isOwner(user);
   // O vendedor só vê os processos das suas vendas; o proprietário vê o stand inteiro.
   const procs = await q(`SELECT p.id, p.status, p.kind, p.reason, p.seller_id, p.client_id, p.car_id, p.sold_at, p.closed_at, p.status_at, p.commission, p.commission_paid_at,
       to_char(p.delivery_date, 'YYYY-MM-DD') AS delivery_date, FLOOR(EXTRACT(EPOCH FROM (now() - p.status_at)) / 86400)::int AS days,
-      c.brand, c.model, c.version, c.price, cl.name AS client_name, u.name AS seller_name
+      c.brand, c.model, c.version, c.price, cl.name AS client_name, CASE WHEN u.role = 'superadmin' THEN NULL ELSE u.name END AS seller_name
     FROM processes p JOIN cars c ON c.id = p.car_id JOIN clients cl ON cl.id = p.client_id JOIN users u ON u.id = p.seller_id
     ${owner ? '' : 'WHERE p.seller_id = $1'} ORDER BY p.id DESC`, owner ? [] : [user.id]);
   const row = (p) => ({ id: p.id, carId: p.car_id, carName: carName(p), price: p.price, clientName: p.client_name, sellerId: p.seller_id, sellerName: p.seller_name,
@@ -47,7 +47,7 @@ route('GET', /^\/api\/dashboard$/, async ({ user, query }) => {
   const tally = (keys, of) => Object.entries(keys).map(([key, label]) => ({ key, label, count: cars.filter((c) => of(c) === key).length }));
 
   // ---- equipa: ranking, metas e comissões
-  const people = await q(`SELECT * FROM users WHERE ${owner ? "(role = 'seller' AND active) OR id IN (SELECT seller_id FROM processes)" : 'id = $1'} ORDER BY lower(name)`, owner ? [] : [user.id]);
+  const people = await q(`SELECT * FROM users WHERE ${owner ? "((role = 'seller' AND active) OR id IN (SELECT seller_id FROM processes)) AND role <> 'superadmin'" : 'id = $1'} ORDER BY lower(name)`, owner ? [] : [user.id]);
   const monthStart = since('mes');
   // Vendas antigas, aprovadas antes de haver regra, são calculadas pela regra de agora.
   const due = (p, u) => (p.commission !== null && p.commission !== undefined ? p.commission : amountOf(p.price, ruleOf(u)));

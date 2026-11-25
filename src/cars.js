@@ -2,7 +2,7 @@
 // Módulo 2 — estoque: carros, situação, datas e fotografias.
 
 const { q, one, tx } = require('./db');
-const { config, history, historyOf, HttpError, bad, str, rateLimit, Binary, route } = require('./core');
+const { config, history, historyOf, HttpError, bad, str, rateLimit, Binary, route, isOwner } = require('./core');
 const { can } = require('./permissions');
 const crypto = require('node:crypto');
 
@@ -95,7 +95,7 @@ const CAR_SQL = `SELECT c.*, to_char(c.arrival_date, 'YYYY-MM-DD') AS arrival_da
   (c.ready_date IS NOT NULL AND c.ready_date <= CURRENT_DATE) AS ready_reached,
   (SELECT p.id FROM car_photos p WHERE p.car_id = c.id ORDER BY p.position, p.id LIMIT 1) AS cover_id,
   (SELECT COUNT(*)::int FROM car_photos p WHERE p.car_id = c.id) AS photo_count,
-  pr.id AS process_id, pr.status AS process_status, pr.seller_id AS process_seller, pr.client_id AS process_client, su.name AS process_seller_name
+  pr.id AS process_id, pr.status AS process_status, pr.seller_id AS process_seller, pr.client_id AS process_client, CASE WHEN su.role = 'superadmin' THEN NULL ELSE su.name END AS process_seller_name
   FROM cars c
   LEFT JOIN processes pr ON pr.car_id = c.id AND pr.status IN ('aguardar','tramite','analise','aprovacao','aprovado')
   LEFT JOIN users su ON su.id = pr.seller_id`;
@@ -190,7 +190,7 @@ route('GET', /^\/api\/cars\/(\d+)$/, async ({ user, params }) => {
       files: files.filter((f) => f.kind === kind).map((f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, chunks: f.chunks, createdAt: f.created_at })) }));
   }
   if (car.lock) {
-    const mine = user.role === 'owner' || c.process_seller === user.id
+    const mine = isOwner(user) || c.process_seller === user.id
       || (await q('SELECT 1 FROM client_grants WHERE client_id = $1 AND seller_id = $2', [c.process_client, user.id])).length > 0;
     if (mine) {
       const cl = await one('SELECT name FROM clients WHERE id = $1', [c.process_client]);

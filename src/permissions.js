@@ -5,6 +5,9 @@
 // Alcance: 'total' = tudo · 'proprios' = só os seus e os que lhe forem liberados · 'nao' = sem acesso.
 
 const ROLES = { owner: 'Proprietário', seller: 'Vendedor' };
+// O super admin (conta da Arvenoq) tem o alcance do proprietário em tudo, mas não aparece
+// em nenhuma lista, registo ou ecrã que o stand veja. Não se cria pelo app: só por scripts/super-admin.js.
+const SUPER_LABEL = 'Super admin';
 
 const PERMISSIONS = [
   { key: 'users.manage', group: 'Equipa', label: 'Criar, editar e desativar utilizadores', owner: 'total', seller: 'nao' },
@@ -39,7 +42,8 @@ const byKey = new Map(PERMISSIONS.map((p) => [p.key, p]));
 function scope(user, key) {
   const p = byKey.get(key);
   if (!p) throw new Error(`Permissão desconhecida: ${key}`);
-  return (user && p[user.role]) || 'nao';
+  if (!user) return 'nao';
+  return p[user.role === 'superadmin' ? 'owner' : user.role] || 'nao';
 }
 const can = (user, key) => scope(user, key) !== 'nao';
 
@@ -50,4 +54,4 @@ function scopesFor(user) {
   return out;
 }
 
-module.exports = { ROLES, PERMISSIONS, scope, can, scopesFor };
+module.exports = { ROLES, SUPER_LABEL, PERMISSIONS, scope, can, scopesFor };

@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('owner','seller')),
+  role TEXT NOT NULL CHECK (role IN ('owner','seller','superadmin')),
   active BOOLEAN NOT NULL DEFAULT TRUE,
   must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
   last_login_at TIMESTAMPTZ,
@@ -219,6 +219,15 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+-- Super admin: conta da Arvenoq acima do proprietário, invisível para o stand. Bases criadas antes
+-- tinham o CHECK só com 'owner' e 'seller'; troca-se uma única vez.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'users'::regclass AND contype = 'c'
+                 AND pg_get_constraintdef(oid) LIKE '%superadmin%') THEN
+    ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+    ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('owner','seller','superadmin'));
+  END IF;
+END $$;
 `;
 
 const SCHEMA_VERSION = require('node:crypto').createHash('sha1').update(SCHEMA).digest('hex').slice(0, 12);

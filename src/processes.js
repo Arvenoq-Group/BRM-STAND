@@ -2,7 +2,7 @@
 // Módulo 4 — processo de venda: ligar um cliente a um carro, estados no banco, entrega e libertação.
 
 const { q, one, tx } = require('./db');
-const { history, historyOf, HttpError, bad, str, route } = require('./core');
+const { history, historyOf, HttpError, bad, str, route, isOwner } = require('./core');
 const { clientAccess, secondOf, REQUIRED, ACTIVE } = require('./clients');
 const { carName } = require('./cars');
 const { commissionFor } = require('./commissions');
@@ -30,7 +30,7 @@ const PROC_SQL = `SELECT p.*, to_char(p.delivery_date, 'YYYY-MM-DD') AS delivery
   FLOOR(EXTRACT(EPOCH FROM (now() - p.status_at)) / 86400)::int AS days,
   c.brand, c.model, c.version, c.price, c.year, to_char(c.ready_date, 'YYYY-MM-DD') AS ready_date,
   (SELECT ph.id FROM car_photos ph WHERE ph.car_id = c.id ORDER BY ph.position, ph.id LIMIT 1) AS cover_id,
-  cl.name AS client_name, cl.seller_id AS client_seller, u.name AS seller_name
+  cl.name AS client_name, cl.seller_id AS client_seller, CASE WHEN u.role = 'superadmin' THEN NULL ELSE u.name END AS seller_name
   FROM processes p JOIN cars c ON c.id = p.car_id JOIN clients cl ON cl.id = p.client_id JOIN users u ON u.id = p.seller_id`;
 
 const publicProcess = (p) => ({
@@ -64,15 +64,15 @@ function actions(p, level) {
 
 // ---------------------------------------------------------------- leitura
 route('GET', /^\/api\/processes$/, async ({ user }) => {
-  const rows = user.role === 'owner'
+  const rows = isOwner(user)
     ? await q(`${PROC_SQL} ORDER BY p.status_at DESC`)
     : await q(`${PROC_SQL} WHERE p.seller_id = $1 OR EXISTS (SELECT 1 FROM client_grants g WHERE g.client_id = p.client_id AND g.seller_id = $1) ORDER BY p.status_at DESC`, [user.id]);
-  return { status: STATUS, kinds: KIND, staleDays: STALE_DAYS, processes: rows.map((p) => ({ ...publicProcess(p), granted: user.role !== 'owner' && p.seller_id !== user.id })) };
+  return { status: STATUS, kinds: KIND, staleDays: STALE_DAYS, processes: rows.map((p) => ({ ...publicProcess(p), granted: !isOwner(user) && p.seller_id !== user.id })) };
 }, { permission: 'processes.link' });
 
 async function loadProcess(user, id, run = q) {
   const p = (await run(`${PROC_SQL} WHERE p.id = $1`, [id]))[0];
-  if (!p) throw new HttpError(user.role === 'owner' ? 404 : 403, user.role === 'owner' ? 'Processo não encontrado.' : 'Não tem acesso a este processo.');
+  if (!p) throw new HttpError(isOwner(user) ? 404 : 403, isOwner(user) ? 'Processo não encontrado.' : 'Não tem acesso a este processo.');
   let level;
   try { ({ level } = await clientAccess(user, p.client_id, run)); }
   catch { throw new HttpError(403, 'Não tem acesso a este processo.'); }
@@ -135,7 +135,7 @@ async function closeAndFree(run, p, userId, status, reason, carNote) {
 route('PATCH', /^\/api\/processes\/(\d+)$/, async ({ user, params, body: b }) => {
   const id = Number(params[0]);
   await tx(async (run) => {
-    if (!(await run('SELECT id FROM processes WHERE id = $1 FOR UPDATE', [id])).length && user.role === 'owner') throw new HttpError(404, 'Processo não encontrado.');
+    if (!(await run('SELECT id FROM processes WHERE id = $1 FOR UPDATE', [id])).length && isOwner(user)) throw new HttpError(404, 'Processo não encontrado.');
     const { p, level } = await loadProcess(user, id, run);
     const can = actions(p, level);
     const to = b.status;

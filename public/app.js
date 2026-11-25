@@ -3,6 +3,8 @@
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+// Etiqueta do perfil. O super admin chega como proprietário com a marca superAdmin (só ele a recebe).
+const roleLabel = (u) => (u.superAdmin && S.roles.superadmin) || S.roles[u.role];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = (name) => `<svg class="ic" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const initials = (n) => String(n || '?').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -347,7 +349,7 @@ function shell(pageKey, body) {
       <header class="top">
         <a class="brand" href="#/${nav.home}"><span class="logo" role="img" aria-label="${esc(S.standName)}"></span></a>
         <nav class="glass navpill" aria-label="Menu"><span class="ind"></span>${nav.side.map((k) => link(k, k === pageKey)).join('')}</nav>
-        <a class="who" href="#/conta" aria-label="A minha conta">${avatar(S.user)}<span>${esc(S.user.name)}<small>${esc(S.roles[S.user.role])}</small></span></a>
+        <a class="who" href="#/conta" aria-label="A minha conta">${avatar(S.user)}<span>${esc(S.user.name)}<small>${esc(roleLabel(S.user))}</small></span></a>
       </header>
       <aside class="glass dock" aria-label="Atalhos">
         ${can('users.manage') ? `<button type="button" id="dock-add" data-tip="Adicionar utilizador" aria-label="Adicionar utilizador">${ic('plus')}</button>` : ''}
@@ -420,7 +422,7 @@ function drawUsers(el, users) {
     return `<article class="card user ${u.active ? '' : 'off'}">
       <div class="id">${avatar(u)}
         <div style="min-width:0"><strong>${esc(u.name)}${me ? '<span class="you">você</span>' : ''}</strong><small>${esc(u.email)}${u.phone ? ` · ${esc(u.phone)}` : ''}</small></div></div>
-      <div class="tags"><span class="pill ${u.role === 'owner' ? 'red' : 'plain'}"><b>${esc(S.roles[u.role])}</b></span></div>
+      <div class="tags"><span class="pill ${u.role === 'owner' ? 'red' : 'plain'}"><b>${esc(roleLabel(u))}</b></span></div>
       <div class="tags">${state}</div>
       <div class="last">${u.lastLoginAt ? `${fmtDateTime(u.lastLoginAt)}<span>último acesso</span>` : 'Ainda não entrou'}</div>
       <div class="acts">
@@ -541,7 +543,7 @@ function viewAccount() {
         <div class="err" role="alert"></div>
         <label class="field"><span>Nome</span><input class="input" name="name" autocomplete="name" required maxlength="80" value="${esc(u.name)}"></label>
         <label class="field"><span>Telefone</span><input class="input" type="tel" name="phone" autocomplete="tel" maxlength="30" value="${esc(u.phone || '')}"></label>
-        <dl class="kv"><dt>E-mail</dt><dd>${esc(u.email)}</dd><dt>Perfil</dt><dd>${esc(S.roles[u.role])}</dd></dl>
+        <dl class="kv"><dt>E-mail</dt><dd>${esc(u.email)}</dd><dt>Perfil</dt><dd>${esc(roleLabel(u))}</dd></dl>
         <p class="fine">${can('users.manage') ? 'O e-mail de acesso altera-se em Vendedores.' : 'Para alterar o e-mail de acesso, fale com o proprietário.'}</p>
         <button class="btn primary" type="submit">Guardar perfil</button></form>
       <div class="stack">

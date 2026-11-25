@@ -2,7 +2,7 @@
 // Módulo 3 — leads, clientes, documentos, segundo titular e liberações de acesso.
 
 const { q, one, tx } = require('./db');
-const { history, historyOf, HttpError, bad, str, emailOf, rateLimit, Binary, route } = require('./core');
+const { history, historyOf, HttpError, bad, str, emailOf, rateLimit, Binary, route, isOwner } = require('./core');
 const { phoneOf } = require('./profile');
 
 const HOUSING = { propria: 'Própria', arrendada: 'Arrendada', familiares: 'De familiares', outra: 'Outra' };
@@ -62,7 +62,7 @@ const SECOND_FIELDS = ['name', 'phone', 'email', 'housing', 'yearsPt', 'yearsCom
  */
 async function clientAccess(user, id, run = q) {
   const c = (await run('SELECT * FROM clients WHERE id = $1 AND second_of IS NULL', [id]))[0];
-  if (user.role === 'owner') {
+  if (isOwner(user)) {
     if (!c) throw new HttpError(404, 'Cliente não encontrado.');
     return { client: c, level: 'owner' };
   }
@@ -100,9 +100,9 @@ const lastProcesses = async (ids = null) => new Map((await q(
    ${ids ? 'WHERE p.client_id = ANY($1::int[])' : ''} ORDER BY p.client_id, p.id DESC`, ids ? [ids] : [])).map((p) => [p.client_id, p]));
 
 route('GET', /^\/api\/clients$/, async ({ user }) => {
-  const rows = user.role === 'owner'
-    ? await q(`SELECT c.*, u.name AS seller_name, FALSE AS granted FROM clients c JOIN users u ON u.id = c.seller_id WHERE c.second_of IS NULL ORDER BY c.id DESC`)
-    : await q(`SELECT c.*, u.name AS seller_name, (c.seller_id <> $1) AS granted FROM clients c JOIN users u ON u.id = c.seller_id
+  const rows = isOwner(user)
+    ? await q(`SELECT c.*, CASE WHEN u.role = 'superadmin' THEN NULL ELSE u.name END AS seller_name, FALSE AS granted FROM clients c JOIN users u ON u.id = c.seller_id WHERE c.second_of IS NULL ORDER BY c.id DESC`)
+    : await q(`SELECT c.*, CASE WHEN u.role = 'superadmin' THEN NULL ELSE u.name END AS seller_name, (c.seller_id <> $1) AS granted FROM clients c JOIN users u ON u.id = c.seller_id
                WHERE c.second_of IS NULL AND (c.seller_id = $1 OR EXISTS (SELECT 1 FROM client_grants g WHERE g.client_id = c.id AND g.seller_id = $1)) ORDER BY c.id DESC`, [user.id]);
   // Documentos obrigatórios já entregues, por titular (o segundo titular conta na ficha do primeiro).
   const have = await q(`SELECT COALESCE(c.second_of, c.id) AS pid, c.id AS cid, d.kind FROM client_docs d JOIN clients c ON c.id = d.client_id WHERE d.complete GROUP BY 1, 2, 3`);
@@ -130,11 +130,11 @@ route('GET', /^\/api\/clients\/(\d+)$/, async ({ user, params }) => {
   const docs = checklist(files.filter((f) => f.client_id === id));
   const docs2 = second ? checklist(files.filter((f) => f.client_id === second.id)) : null;
   const missing = c.stage === 'lead' ? 0 : missingIn(docs) + (docs2 ? missingIn(docs2) : 0);
-  const seller = await one('SELECT name FROM users WHERE id = $1', [c.seller_id]);
+  const seller = await one(`SELECT CASE WHEN role = 'superadmin' THEN NULL ELSE name END AS name FROM users WHERE id = $1`, [c.seller_id]);
   const proc = (await lastProcesses([id])).get(id);
   const active = proc && ACTIVE.includes(proc.status);
   return {
-    ...person(c), stage: c.stage, sellerId: c.seller_id, sellerName: seller ? seller.name : '', level,
+    ...person(c), stage: c.stage, sellerId: c.seller_id, sellerName: (seller && seller.name) || '', level,
     maxDown: c.max_down, maxInstallment: c.max_installment, hasSecond: !!c.has_second, consentAt: c.consent_at,
     missing, label: labelOf(c, missing, proc), docs, archived: !!c.archived_at, retentionUntil: c.retention_until,
     process: proc ? { id: proc.id, status: proc.status, active, carId: proc.car_id, carName: `${proc.brand} ${proc.model}` } : null,
@@ -218,7 +218,7 @@ route('PATCH', /^\/api\/clients\/(\d+)\/second$/, async ({ user, params, body: b
 /** O documento existe e o utilizador tem acesso ao cliente dele. Devolve o documento, a ficha principal e o nível. */
 async function docAccess(user, docId, run = q) {
   const d = (await run(`SELECT d.*, COALESCE(c.second_of, c.id) AS primary_id, (c.second_of IS NOT NULL) AS is_second FROM client_docs d JOIN clients c ON c.id = d.client_id WHERE d.id = $1`, [docId]))[0];
-  if (!d) throw new HttpError(user.role === 'owner' ? 404 : 403, user.role === 'owner' ? 'Documento não encontrado.' : 'Não tem acesso a este cliente.');
+  if (!d) throw new HttpError(isOwner(user) ? 404 : 403, isOwner(user) ? 'Documento não encontrado.' : 'Não tem acesso a este cliente.');
   return { doc: d, ...(await clientAccess(user, d.primary_id, run)) };
 }
 function sniff(buf) {
