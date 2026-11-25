@@ -22,6 +22,10 @@
     {
       "source": "/v/(.*)",
       "destination": "/api"
+    },
+    {
+      "source": "/registo",
+      "destination": "/index.html"
     }
   ],
   "headers": [

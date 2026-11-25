@@ -72,6 +72,10 @@ route('POST', /^\/api\/setup$/, async (ctx) => {
   return { ok: true };
 }, { public: true });
 
+// A página /registo só abre enquanto houver um código por usar (não revela mais nada).
+route('GET', /^\/api\/register-owner$/, async () =>
+  ({ open: !!(await one(`SELECT 1 FROM owner_codes WHERE used_at IS NULL AND expires_at > now() LIMIT 1`)) }), { public: true });
+
 // Registo de proprietário com código de uso único. Público: quem tem o código cria a sua conta.
 route('POST', /^\/api\/register-owner$/, async (ctx) => {
   const { req, body: b } = ctx;

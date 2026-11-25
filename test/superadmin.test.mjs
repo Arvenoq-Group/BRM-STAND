@@ -62,6 +62,10 @@ test('preparação: a conta da Arvenoq é o primeiro proprietário', async () =>
   superId = (await sup.get('/api/state')).body.user.id;
 });
 
+test('sem código, a página de registo está fechada', async () => {
+  assert.deepEqual((await client().get('/api/register-owner')).body, { open: false });
+});
+
 test('o script recusa promover o único proprietário ativo', async () => {
   const r = await script(SUPER.email);
   assert.equal(r.code, 1);
@@ -87,6 +91,7 @@ test('com --codigo, o script promove a conta e devolve um código de registo', a
 
 test('o proprietário regista-se com o código, que só serve uma vez', async () => {
   const anon = client();
+  assert.equal((await anon.get('/api/register-owner')).body.open, true, 'com código por usar, a página abre');
   assert.equal((await anon.post('/api/register-owner', { ...OWNER, code: 'AAAA-BBBB-CCCC' })).status, 403);
   assert.equal((await anon.post('/api/register-owner', { ...OWNER })).status, 403);
   // Escrito em minúsculas e sem traços também serve.
@@ -95,6 +100,7 @@ test('o proprietário regista-se com o código, que só serve uma vez', async ()
   const st = (await owner.get('/api/state')).body;
   assert.equal(st.user.role, 'owner'); ownerId = st.user.id;
   assert.equal((await client().post('/api/register-owner', { name: 'Outro', email: 'outro@brm.test', password: 'segredo-outro-1', code: scriptCode })).status, 403, 'código gasto');
+  assert.equal((await anon.get('/api/register-owner')).body.open, false, 'código gasto: a página fecha');
 });
 
 test('o proprietário tem acesso total e não recebe nenhuma pista do super admin', async () => {
