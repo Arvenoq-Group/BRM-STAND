@@ -19,9 +19,10 @@ language: pt-PT
 
 | # | O que precisa do dono | Porquê | Desde |
 |---|---|---|---|
-| 1 | Testar em produção tudo o que precisa de sessão iniciada: adicionar carro e fotografias, enviar um documento grande pelo telemóvel, ligar cliente a carro, aprovar e entregar | até hoje só foi conferido na cópia local | 2026-11-13 |
+| 1 | Testar em produção (depois de o dono da BRM se registar) tudo o que precisa de sessão iniciada: adicionar carro e fotografias, enviar um documento grande pelo telemóvel, ligar cliente a carro, aprovar e entregar | até hoje só foi conferido na cópia local | 2026-11-13 |
 | 2 | ~~Push para `Arvenoq-Group/BRM-STAND`~~ FEITO em 2026-11-25 pelo dono (`1cb5555`; local e GitHub iguais) | — | 2026-11-25 |
-| 6 | Autorizar a publicação do super admin e a promoção de `contact@nextwaveia.co` em produção | mexe na produção; a ordem é publicar e depois promover (ver NEXT-SESSION) | 2026-11-25 |
+| 6 | ~~Super admin em produção~~ FEITO em 2026-11-25: publicado (`5d2c184`), `contact@nextwaveia.co` é super admin, dados de teste apagados | — | 2026-11-25 |
+| 7 | Entregar ao dono da BRM o código de registo de proprietário (vale até 02/12/2026). Se expirar, gerar outro em Vendedores → "Código de proprietário" | o stand não tem proprietário até ele se registar | 2026-11-25 |
 | 3 | Trocar `PG_SSL_NO_VERIFY=1` por `DATABASE_CA_CERT` | tem de estar feito antes de entrarem dados reais de clientes | 2026-11-13 |
 | 4 | Decidir se fotografias e documentos passam para o Supabase Storage | hoje ficam na base de dados, e o plano gratuito tem 500 MB | 2026-11-13 |
 | 5 | Passar a Vercel para o plano pago antes de o stand usar o app | o plano gratuito é só para uso não comercial | 2026-11-13 |
