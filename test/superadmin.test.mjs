@@ -55,7 +55,7 @@ function client() {
 const SUPER = { name: 'Arvenoq', email: 'super@arvenoq.test', password: 'segredo-super-1' };
 const OWNER = { name: 'Dono BRM', email: 'dono@brm.test', password: 'segredo-dono-1' };
 const sup = client(), owner = client();
-let superId, ownerId;
+let superId, ownerId, scriptCode;
 
 test('preparação: a conta da Arvenoq é o primeiro proprietário', async () => {
   assert.equal((await sup.post('/api/setup', SUPER)).status, 200);
@@ -70,15 +70,12 @@ test('o script recusa promover o único proprietário ativo', async () => {
   assert.equal((await sup.get('/api/state')).body.user.superAdmin, undefined);
 });
 
-test('com outro proprietário, o script promove a conta', async () => {
-  const r = await sup.post('/api/users', { ...OWNER, role: 'owner', password: 'provisoria-1' });
-  assert.equal(r.status, 200); ownerId = r.body.id;
-  await owner.post('/api/login', { email: OWNER.email, password: 'provisoria-1' });
-  assert.equal((await owner.post('/api/me/password', { current: 'provisoria-1', password: OWNER.password })).status, 200);
-
-  const s = await script(SUPER.email);
+test('com --codigo, o script promove a conta e devolve um código de registo', async () => {
+  const s = await script(SUPER.email, '--codigo');
   assert.equal(s.code, 0, s.out);
   assert.match(s.out, /super admin/);
+  const m = s.out.match(/[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}/);
+  assert.ok(m, 'o código aparece na saída'); scriptCode = m[0];
   assert.match((await script(SUPER.email)).out, /já é super admin/);
   // As sessões sobrevivem ao reinício (ficam na base de dados).
   const st = (await sup.get('/api/state')).body;
@@ -86,6 +83,18 @@ test('com outro proprietário, o script promove a conta', async () => {
   assert.equal(st.user.superAdmin, true);
   assert.equal(st.roles.superadmin, 'Super admin');
   assert.ok(Object.values(st.permissions).every((v) => v === 'total'), 'super admin tem tudo');
+});
+
+test('o proprietário regista-se com o código, que só serve uma vez', async () => {
+  const anon = client();
+  assert.equal((await anon.post('/api/register-owner', { ...OWNER, code: 'AAAA-BBBB-CCCC' })).status, 403);
+  assert.equal((await anon.post('/api/register-owner', { ...OWNER })).status, 403);
+  // Escrito em minúsculas e sem traços também serve.
+  const r = await owner.post('/api/register-owner', { ...OWNER, code: scriptCode.toLowerCase().replace(/-/g, ' ') });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const st = (await owner.get('/api/state')).body;
+  assert.equal(st.user.role, 'owner'); ownerId = st.user.id;
+  assert.equal((await client().post('/api/register-owner', { name: 'Outro', email: 'outro@brm.test', password: 'segredo-outro-1', code: scriptCode })).status, 403, 'código gasto');
 });
 
 test('o proprietário tem acesso total e não recebe nenhuma pista do super admin', async () => {
@@ -136,6 +145,26 @@ test('o registo de atividade e o histórico não mostram o super admin ao propri
   }
   const superLog = (await sup.get('/api/audit?tipo=acessos')).body;
   assert.ok(superLog.some((a) => a.userName === SUPER.name), 'o super admin vê as próprias entradas');
+});
+
+test('só o super admin gera códigos; um código gerado no app também serve uma vez', async () => {
+  assert.equal((await owner.get('/api/owner-codes')).status, 404);
+  assert.equal((await owner.post('/api/owner-codes')).status, 404);
+  const c = await sup.post('/api/owner-codes');
+  assert.equal(c.status, 200); assert.match(c.body.code, /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  const list = (await sup.get('/api/owner-codes')).body;
+  assert.ok(list.some((x) => x.valid) && list.some((x) => x.usedBy === OWNER.name));
+  assert.ok(!JSON.stringify(list).includes(c.body.code), 'a lista nunca mostra o código');
+  // E-mail já usado: o código não se gasta.
+  assert.equal((await client().post('/api/register-owner', { ...OWNER, code: c.body.code })).status, 409);
+  const two = client();
+  assert.equal((await two.post('/api/register-owner', { name: 'Sócio', email: 'socio@brm.test', password: 'segredo-socio-1', code: c.body.code })).status, 200);
+  assert.equal((await client().post('/api/register-owner', { name: 'X', email: 'x@brm.test', password: 'segredo-x-123', code: c.body.code })).status, 403);
+  // Anular um código por usar.
+  const d = await sup.post('/api/owner-codes');
+  const id = (await sup.get('/api/owner-codes')).body.find((x) => x.valid).id;
+  await fetch(`${BASE}/api/owner-codes/${id}`, { method: 'DELETE' }); // sem sessão: não faz nada
+  assert.equal((await client().post('/api/register-owner', { name: 'Y', email: 'y@brm.test', password: 'segredo-y-123', code: d.body.code })).status, 200, 'pedido sem sessão não anulou');
 });
 
 test('desfazer devolve a conta a proprietário', async () => {

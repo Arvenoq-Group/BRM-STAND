@@ -46,7 +46,7 @@ Data: 2026-11-25. Corrida por: Claude.
 
 | Comando | Resultado |
 |---|---|
-| `npm test` | passou (64 de 64, com os 8 do super admin). Antes, 56 de 56. Na primeira corrida um ficheiro falhou com "O servidor não arrancou"; na segunda passou tudo. O teste é instável |
+| `npm test` | passou (66 de 66, com os 10 do super admin e do código de registo). Antes, 56 de 56. Na primeira corrida um ficheiro falhou com "O servidor não arrancou"; na segunda passou tudo. O teste é instável |
 
 ## 5. O que ainda não está provado
 

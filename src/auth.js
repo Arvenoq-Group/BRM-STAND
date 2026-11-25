@@ -11,6 +11,7 @@ const {
 const { ROLES, SUPER_LABEL, PERMISSIONS, scopesFor } = require('./permissions');
 const { photoUrl, phoneOf, standName, getSettings } = require('./profile');
 const { ownTerms, ruleText } = require('./commissions');
+const { hashCode, issueCode } = require('./owner-codes');
 
 // O super admin chega ao ecrã como proprietário, com a marca superAdmin. Só ele recebe a própria linha:
 // para o stand, a conta não existe.
@@ -70,6 +71,50 @@ route('POST', /^\/api\/setup$/, async (ctx) => {
   await createSession(ctx, id);
   return { ok: true };
 }, { public: true });
+
+// Registo de proprietário com código de uso único. Público: quem tem o código cria a sua conta.
+route('POST', /^\/api\/register-owner$/, async (ctx) => {
+  const { req, body: b } = ctx;
+  await rateLimit(`register|${req.ip}`, 10);
+  const name = str(b.name, 80, { required: true, label: 'Nome' });
+  const email = emailOf(b.email);
+  const hash = await hashPassword(passwordOf(b.password));
+  const invalid = new HttpError(403, 'Código inválido, expirado ou já usado.');
+  if (!b.code) throw invalid;
+  const id = await tx(async (run) => {
+    await lockUsers(run);
+    // O código só é gasto se a conta for mesmo criada (tudo na mesma transação).
+    const code = (await run(`UPDATE owner_codes SET used_at = now() WHERE code_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING id`, [hashCode(b.code)]))[0];
+    if (!code) throw invalid;
+    if ((await run('SELECT 1 FROM users WHERE email = $1', [email])).length) throw new HttpError(409, 'Já existe um utilizador com este e-mail.');
+    const uid = (await run(`INSERT INTO users (name, email, password_hash, role) VALUES ($1,$2,$3,'owner') RETURNING id`, [name, email, hash]))[0].id;
+    await run('UPDATE owner_codes SET used_by = $1 WHERE id = $2', [uid, code.id]);
+    return uid;
+  });
+  await audit(id, 'owner_registered', `${name} (${email}) criou a conta de proprietário com um código de registo.`);
+  await createSession(ctx, id);
+  return { ok: true };
+}, { public: true });
+
+// Códigos de registo: só o super admin. Para os outros, a rota não existe.
+const superOnly = (user) => { if (!isSuper(user)) throw new HttpError(404, 'Rota não encontrada.'); };
+route('GET', /^\/api\/owner-codes$/, async ({ user }) => {
+  superOnly(user);
+  return q(`SELECT o.id, o.created_at AS "createdAt", o.expires_at AS "expiresAt", o.used_at AS "usedAt", u.name AS "usedBy",
+              (o.used_at IS NULL AND o.expires_at > now()) AS valid
+            FROM owner_codes o LEFT JOIN users u ON u.id = o.used_by ORDER BY o.id DESC LIMIT 20`);
+});
+route('POST', /^\/api\/owner-codes$/, async ({ user }) => {
+  superOnly(user);
+  const c = await issueCode(q, user.id);
+  await audit(user.id, 'owner_code_created', 'Código de registo de proprietário gerado.');
+  return c; // o código só é mostrado agora; na base de dados fica o hash
+});
+route('DELETE', /^\/api\/owner-codes\/(\d+)$/, async ({ user, params }) => {
+  superOnly(user);
+  await q('UPDATE owner_codes SET expires_at = now() WHERE id = $1 AND used_at IS NULL', [Number(params[0])]);
+  return { ok: true };
+});
 
 route('POST', /^\/api\/login$/, async (ctx) => {
   const { req, body: b } = ctx;

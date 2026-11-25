@@ -219,6 +219,16 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+-- Códigos de registo de proprietário (gerados pelo super admin, valem uma vez). Só o hash é guardado.
+CREATE TABLE IF NOT EXISTS owner_codes (
+  id SERIAL PRIMARY KEY,
+  code_hash TEXT NOT NULL UNIQUE,
+  created_by INTEGER,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  used_by INTEGER
+);
 -- Super admin: conta da Arvenoq acima do proprietário, invisível para o stand. Bases criadas antes
 -- tinham o CHECK só com 'owner' e 'seller'; troca-se uma única vez.
 DO $$ BEGIN

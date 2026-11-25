@@ -6,8 +6,11 @@
 //   node scripts/super-admin.js <email>                       base de dados local (data/)
 //   node scripts/super-admin.js <email> --producao            base de produção (lê DATABASE_URL do .env.local)
 //   node scripts/super-admin.js <email> --desfazer [--producao]   volta a proprietário
+//   node scripts/super-admin.js <email> --codigo [--producao]     gera também um código de registo de proprietário
+//                                                                 (vale uma vez, 7 dias) e mostra-o
 //
-// Recusa se a promoção deixasse o stand sem nenhum proprietário ativo.
+// Recusa se a promoção deixasse o stand sem proprietário ativo e sem código de registo por usar:
+// o stand tem sempre de ter, ou poder vir a ter, o seu proprietário.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -16,9 +19,10 @@ const args = process.argv.slice(2);
 const email = (args.find((a) => !a.startsWith('--')) || '').trim().toLowerCase();
 const prod = args.includes('--producao');
 const undo = args.includes('--desfazer');
+const withCode = args.includes('--codigo');
 
 if (!email) {
-  console.error('Uso: node scripts/super-admin.js <email> [--desfazer] [--producao]');
+  console.error('Uso: node scripts/super-admin.js <email> [--codigo] [--desfazer] [--producao]');
   process.exit(2);
 }
 
@@ -38,6 +42,7 @@ if (prod) {
 }
 
 const { tx } = require('../src/db');
+const { issueCode } = require('../src/owner-codes');
 
 (async () => {
   const msg = await tx(async (run) => {
@@ -52,16 +57,20 @@ const { tx } = require('../src/db');
       return `${email} voltou a ser proprietário. A conta passa a aparecer para o stand.`;
     }
 
-    if (u.role === 'superadmin') return `${email} já é super admin. Nada foi alterado.`;
+    const issued = withCode ? await issueCode(run, u.id) : null;
+    const codeText = issued ? `\nCódigo de registo de proprietário: ${issued.code} (uma vez, válido até ${new Date(issued.expiresAt).toLocaleString('pt-PT')}).` : '';
+    if (u.role === 'superadmin') return `${email} já é super admin.${codeText}`;
     if (u.role !== 'owner') throw new Error(`${email} é ${u.role === 'seller' ? 'vendedor' : u.role}. Só uma conta de proprietário pode ser promovida.`);
     if (!u.active) throw new Error(`${email} está desativada. Reative-a antes.`);
     const others = (await run(`SELECT COUNT(*)::int AS n FROM users WHERE role = 'owner' AND active AND id <> $1`, [u.id]))[0].n;
-    if (others === 0) throw new Error('Recusado: esta é a única conta de proprietário ativa. Crie primeiro outro proprietário para o stand.');
+    const codes = (await run(`SELECT COUNT(*)::int AS n FROM owner_codes WHERE used_at IS NULL AND expires_at > now()`))[0].n;
+    if (others === 0 && codes === 0) throw new Error('Recusado: esta é a única conta de proprietário ativa. Crie outro proprietário ou use --codigo para gerar um código de registo.');
 
     await run(`UPDATE users SET role = 'superadmin' WHERE id = $1`, [u.id]);
     // Fica no registo, mas o registo só mostra as linhas do super admin ao próprio super admin.
     await run('INSERT INTO audit (user_id, action, detail) VALUES ($1,$2,$3)', [u.id, 'superadmin_set', `${u.name}: Proprietário → super admin.`]);
-    return `${email} é agora super admin (${others} proprietário${others === 1 ? '' : 's'} ativo${others === 1 ? '' : 's'} no stand).`;
+    const owners = others ? `${others} proprietário${others === 1 ? '' : 's'} ativo${others === 1 ? '' : 's'} no stand` : 'o stand ainda não tem proprietário: falta registar-se com o código';
+    return `${email} é agora super admin (${owners}).${codeText}`;
   });
   console.log(msg);
   process.exit(0);

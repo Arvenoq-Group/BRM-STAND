@@ -179,7 +179,7 @@ function wireForm(form, onSubmit) {
     const data = Object.fromEntries(new FormData(form));
     if (e.submitter && e.submitter.name) data[e.submitter.name] = e.submitter.value; // qual dos botões foi usado
     try { await onSubmit(data); }
-    catch (ex) { if (err) { err.textContent = ex.message; err.classList.add('show'); } else toast(ex.message, true); }
+    catch (ex) { if (ex.keepOpen) return; if (err) { err.textContent = ex.message; err.classList.add('show'); } else toast(ex.message, true); }
     finally { btn.disabled = false; }
   });
 }
@@ -195,8 +195,26 @@ function viewLogin() {
       ${pwField('password', 'Palavra-passe')}
       <button class="btn primary block" type="submit">Entrar</button>
       <p class="foot">Esqueceu-se da palavra-passe? Peça ao proprietário para a repor.</p>
+      <p class="foot"><a href="#/registo">Tenho um código de proprietário</a></p>
     </form></main>`;
   wireForm($('form', app), async (v) => { await api('POST', '/api/login', v); location.hash = ''; await boot(); });
+}
+
+// Registo do proprietário com o código de uso único que recebeu.
+function viewRegister() {
+  app.innerHTML = `
+    <main class="auth"><form class="glass auth-card" novalidate>
+      <span class="logo" role="img" aria-label="BRM Automóveis"></span>
+      <h1>Criar conta de proprietário</h1><p class="sub">Use o código que recebeu. Cada código serve para uma única conta.</p>
+      <div class="err" role="alert"></div>
+      <label class="field"><span>Código de registo</span><input class="input" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" required autofocus></label>
+      <label class="field"><span>Nome</span><input class="input" name="name" autocomplete="name" required></label>
+      <label class="field"><span>E-mail</span><input class="input" type="email" name="email" autocomplete="username" required></label>
+      ${pwField('password', 'Palavra-passe', { hint: 'Pelo menos 8 caracteres.', auto: 'new-password' })}
+      <button class="btn primary block" type="submit">Criar conta e entrar</button>
+      <p class="foot"><a href="#/">Já tenho conta</a></p>
+    </form></main>`;
+  wireForm($('form', app), async (v) => { await api('POST', '/api/register-owner', v); location.hash = ''; await boot(); });
 }
 
 function viewSetup() {
@@ -392,9 +410,10 @@ let usersTab = 'users';
 
 async function viewUsers() {
   const page = shell('vendedores', `${pageHead('Vendedores', 'Quem entra no app e o que pode fazer.',
-    `<button class="btn primary" id="add">${ic('plus')}Adicionar utilizador</button>`)}
+    `${S.user.superAdmin ? '<button class="btn" id="code">Código de proprietário</button>' : ''}<button class="btn primary" id="add">${ic('plus')}Adicionar utilizador</button>`)}
     <div class="tabs" role="tablist"><div class="skel pillbar"></div></div><div id="tab">${skeleton(4)}</div>`);
   $('#add', page).addEventListener('click', () => dialogUser());
+  if ($('#code', page)) $('#code', page).addEventListener('click', dialogOwnerCode);
   if (openAddUser) { openAddUser = false; dialogUser(); }
   const [users, perms, log, access] = await Promise.all([api('GET', '/api/users'), api('GET', '/api/permissions'),
     api('GET', '/api/audit'), api('GET', '/api/audit?tipo=acessos')]);
@@ -462,6 +481,26 @@ function drawLog(el, log) {
 }
 
 // ---------------------------------------------------------------- diálogos
+// Só o super admin vê isto: gera um código de registo de proprietário (uma vez, 7 dias).
+async function dialogOwnerCode() {
+  const list = await api('GET', '/api/owner-codes').catch(() => []);
+  const valid = list.filter((c) => c.valid);
+  const d = openDialog(`
+    <h2>Código de proprietário</h2>
+    <p class="lead">Quem tiver o código cria uma conta de proprietário em "Tenho um código de proprietário", no início de sessão. Cada código serve uma vez e vale 7 dias.</p>
+    <div id="oc-out"></div>
+    ${valid.length ? `<p class="lead">${valid.length} código${valid.length === 1 ? '' : 's'} por usar, o último válido até ${esc(fmtDateTime(valid[0].expiresAt))}. <button type="button" class="linkbtn" id="oc-revoke">Anular os códigos por usar</button></p>` : ''}
+    ${dialogButtons('Gerar código')}`, async (v, dlg) => {
+    const c = await api('POST', '/api/owner-codes');
+    $('#oc-out', dlg).innerHTML = `<label class="field"><span>Código (só aparece agora)</span><input class="input" readonly value="${esc(c.code)}"><small>Válido até ${esc(fmtDateTime(c.expiresAt))}.</small></label>`;
+    if (navigator.clipboard) navigator.clipboard.writeText(c.code).then(() => toast('Código copiado.'), () => {});
+    $('button[type=submit]', dlg).textContent = 'Gerar outro';
+    throw Object.assign(new Error(''), { keepOpen: true }); // fica aberto para copiar o código
+  });
+  const rv = $('#oc-revoke', d);
+  if (rv) rv.addEventListener('click', async () => { for (const c of valid) await api('DELETE', `/api/owner-codes/${c.id}`); toast('Códigos anulados.'); d.close(); });
+}
+
 function openDialog(html, onSubmit, cls = '') {
   const d = document.createElement('dialog');
   d.className = cls;
@@ -604,7 +643,7 @@ function viewMore() {
 function render() {
   $$('dialog').forEach((d) => d.close());
   if (S.setupNeeded) return viewSetup();
-  if (!S.user) return viewLogin();
+  if (!S.user) return location.hash === '#/registo' ? viewRegister() : viewLogin();
   if (S.user.mustChangePassword) return viewMustChange();
   const nav = NAV[S.user.role];
   const [key = nav.home, ...rest] = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);

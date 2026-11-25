@@ -13,6 +13,7 @@ Atualizado em 13/11/2026.
 - **Design:** proposta visual 01 (preto, vidro, vermelho) com menu flutuante e movimento, aprovada pelo dono em 13/11/2026.
 
 - **Super admin** (25/11/2026, pedido do dono): perfil acima do proprietário, para a conta da Arvenoq. Tem o acesso do proprietário em tudo, vê e gere os proprietários, e o stand não o vê: fora da lista de utilizadores, do ecrã de permissões, do registo de atividade, do ranking do painel e do nome nos históricos e nas fichas. O proprietário que tente editar ou repor a palavra-passe da conta recebe "Utilizador não encontrado". Não se cria pelo app: `node scripts/super-admin.js <email> [--producao] [--desfazer]`, que recusa se o stand ficasse sem proprietário ativo. Testes em `test/superadmin.test.mjs`.
+- **Registo de proprietário com código** (25/11/2026, pedido do dono): no início de sessão, "Tenho um código de proprietário" abre o registo. Cada código cria uma única conta de proprietário e vale 7 dias; na base de dados fica só o hash. Só o super admin gera códigos (Vendedores → "Código de proprietário", ou `node scripts/super-admin.js <email> --codigo`). O script aceita promover a super admin quando há um código por usar, mesmo sem outro proprietário.
 
 ## Como publicar
 
