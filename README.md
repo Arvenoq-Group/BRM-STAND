@@ -2,7 +2,7 @@
 
 App interno do stand: estoque de carros, clientes, vendas e financiamentos.
 
-**Estado:** módulo 1 pronto (início de sessão, utilizadores e permissões). Os restantes módulos estão por construir e aparecem no app como "Em construção".
+**Estado:** V1 completa — início de sessão, utilizadores e permissões, perfil e definições, estoque com fotografias padrão, documentos do carro e partilha por WhatsApp, leads e clientes com documentos, processos de venda (com a trava do carro), fila de financiamentos, liberações, painel e limpeza automática dos documentos ao fim de 6 meses.
 
 Documentação funcional em `docs/documento-do-app.md` e `docs/ui-ux.md`.
 
@@ -45,7 +45,10 @@ Faça o deploy e abra o endereço. O app pede o código de instalação (`SETUP_
 
 ### Notas
 
-- A função corre em Frankfurt (`fra1`, em `vercel.json`), para ficar perto da base de dados.
+- As fotografias dos carros e os documentos dos clientes ficam guardados na própria base de dados (os documentos em pedaços de 1 MB). O plano gratuito do Supabase tem 500 MB: quando o stand estiver em uso a sério, acompanhe o espaço ou passe os ficheiros para um armazenamento próprio.
+- A rotina diária (`crons` em `vercel.json`, às 04:00 UTC) apaga os documentos e os dados financeiros dos clientes 6 meses depois de o último processo fechar. Precisa de `CRON_SECRET` definido nas variáveis de ambiente.
+
+- A função corre em Dublin (`dub1`, em `vercel.json`), para ficar perto da base de dados (Supabase na Irlanda, `eu-west-1`).
 - O plano gratuito da Vercel é para uso pessoal e não comercial. Antes de o stand usar o app, passe para o plano pago.
 - Nunca corra `scripts/seed-demo.js` contra a base de dados de produção. O script recusa-se a correr quando existe `DATABASE_URL`.
 
@@ -74,6 +77,7 @@ Os testes arrancam o servidor numa base de dados temporária. Para os correr con
 | `PG_SSL_NO_VERIFY=1` | Cifra a ligação sem verificar o certificado |
 | `PG_POOL_MAX` | Ligações em simultâneo por instância (padrão 3) |
 | `SETUP_TOKEN` | Código exigido na configuração inicial |
+| `CRON_SECRET` | Segredo que autoriza a rotina diária (`/api/cron/daily`). Na Vercel é enviado pelo agendador |
 | `PORT` | Porta do servidor local (padrão 7001) |
 | `DATA_DIR` | Pasta da base de dados embutida (padrão `data/`) |
 | `COOKIE_SECURE=1` | Obrigatório em produção fora da Vercel; exige HTTPS |

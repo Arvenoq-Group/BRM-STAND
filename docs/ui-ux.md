@@ -25,9 +25,9 @@ Versão 1.0 do documento · 13/11/2026 · Acompanha o `documento-do-app.md`
 | Clientes | Leads e clientes da sua carteira |
 | Processos | Os seus processos e o estado no banco |
 | Painel | O seu dashboard |
-| Conta | Palavra-passe e sair |
+| Conta | Perfil (fotografia, nome, telefone), palavra-passe e sair |
 
-### 2.2 Proprietário (barra inferior no telemóvel, barra lateral no computador)
+### 2.2 Proprietário (menu flutuante: em baixo no telemóvel, em cápsula no topo no computador, com doca de atalhos à esquerda)
 
 | Separador | Conteúdo |
 |---|---|

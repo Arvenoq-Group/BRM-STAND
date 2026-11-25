@@ -16,6 +16,7 @@ const config = {
   trustProxy: Math.max(0, Math.floor(Number(process.env.TRUST_PROXY) || 0)),
   onVercel: ON_VERCEL,
   setupToken: process.env.SETUP_TOKEN || '', // código exigido na configuração inicial
+  cronSecret: process.env.CRON_SECRET || '',  // autoriza a rotina diária (na Vercel, enviado pelo agendador)
   standName: 'BRM Automóveis',
   sessionDays: 30,     // duração máxima de uma sessão
   sessionIdleDays: 7,  // termina antes se não for usada durante este tempo
@@ -27,6 +28,13 @@ if (process.env.NODE_ENV === 'production' && !config.cookieSecure) {
 
 const audit = (userId, action, detail = null) =>
   q('INSERT INTO audit (user_id, action, detail) VALUES ($1,$2,$3)', [userId ?? null, action, detail]);
+
+/** Regista um acontecimento na ficha de um carro, cliente ou processo. `run` permite usar uma transação. */
+const history = (entity, entityId, userId, detail, run = q) =>
+  run('INSERT INTO history (entity, entity_id, user_id, detail) VALUES ($1,$2,$3,$4)', [entity, entityId, userId ?? null, detail]);
+const historyOf = (entity, entityId) =>
+  q(`SELECT h.id, h.detail, h.created_at AS "createdAt", u.name AS "userName"
+     FROM history h LEFT JOIN users u ON u.id = h.user_id WHERE h.entity = $1 AND h.entity_id = $2 ORDER BY h.id DESC LIMIT 100`, [entity, entityId]);
 
 // ---------------------------------------------------------------- erros e validação
 class HttpError extends Error {
@@ -182,7 +190,13 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
 };
 
+/** Resposta que não é JSON (uma fotografia). `cache` é o valor de Cache-Control. */
+class Binary {
+  constructor(data, type, cache = 'no-store') { this.data = data; this.type = type; this.cache = cache; }
+}
+
 // Rotas. Opções: public (sem sessão) · permission (chave da matriz) · allowMustChange (acessível antes de trocar a palavra-passe inicial)
+//               · raw (o corpo é um ficheiro em bytes, com este tamanho máximo, em vez de JSON)
 const routes = [];
 function route(method, pattern, handler, opts = {}) { routes.push({ method, pattern, handler, opts }); }
 
@@ -215,17 +229,26 @@ async function handleApi(req) {
     if (req.method !== 'GET') {
       // Defesa contra CSRF: cabeçalho que formulários de outros sites não conseguem enviar.
       if (req.headers['x-requested-with'] !== 'stand-app') throw new HttpError(403, 'Pedido não autorizado.');
-      if (!/^application\/json/.test(String(req.headers['content-type'] || 'application/json'))) throw bad('Content-Type inválido.');
+      const type = String(req.headers['content-type'] || 'application/json');
+      if (!(r.opts.raw ? /^application\/octet-stream/ : /^application\/json/).test(type)) throw bad('Content-Type inválido.');
     }
-    await authorize(req, r.opts); // recusa cedo quem não tem sessão, antes de aceitar o corpo
-    ctx.body = req.method === 'GET' ? {} : await req.readBody();
-    // Verifica de novo depois de ler o corpo: o pedido é executado com a sessão e a permissão
-    // deste instante, e não com as de quando começou a chegar.
-    ctx.user = await authorize(req, r.opts);
+    ctx.user = await authorize(req, r.opts); // recusa cedo quem não tem sessão, antes de aceitar o corpo
+    if (req.method === 'GET') ctx.body = {};
+    else {
+      ctx.body = r.opts.raw ? await req.readRaw(r.opts.raw) : await req.readBody();
+      // Verifica de novo depois de ler o corpo: o pedido é executado com a sessão e a permissão
+      // deste instante, e não com as de quando começou a chegar. (Nas leituras não há corpo: basta a primeira.)
+      ctx.user = await authorize(req, r.opts);
+    }
     // Para rotas que fazem cálculos demorados (palavras-passe): voltar a validar mesmo antes de gravar.
     ctx.recheck = async () => { ctx.user = await authorize(req, r.opts); return ctx.user; };
     ctx.params = req.path.match(r.pattern).slice(1);
-    return reply(200, await r.handler(ctx));
+    const out = await r.handler(ctx);
+    if (out instanceof Binary) {
+      return { status: 200, raw: true, body: out.data,
+        headers: { ...SECURITY_HEADERS, 'Content-Type': out.type, 'Cache-Control': out.cache, 'Content-Length': out.data.length, ...ctx.headers } };
+    }
+    return reply(200, out);
   } catch (e) {
     if (e instanceof HttpError) return reply(e.status, { error: e.message, code: e.code });
     if (e instanceof DbConfigError) return reply(503, { error: e.message, code: 'no_database' });
@@ -237,8 +260,8 @@ async function handleApi(req) {
 }
 
 module.exports = {
-  config, audit, HttpError, bad, str, emailOf, passwordOf, roleOf,
+  config, audit, history, historyOf, HttpError, bad, str, emailOf, passwordOf, roleOf,
   hashPassword, checkPassword, createSession, clearSession, currentUser, revokeSessions,
   rateLimit, accountDelay, accountFailed, accountOk, housekeeping,
-  SECURITY_HEADERS, route, handleApi,
+  SECURITY_HEADERS, Binary, route, handleApi,
 };

@@ -3,6 +3,12 @@
 
 const { config, HttpError, handleApi } = require('./core');
 require('./auth');
+require('./profile');
+require('./cars');
+require('./clients');
+require('./processes');
+require('./dashboard');
+require('./commissions');
 
 /** IP real do cliente. Só acredita em cabeçalhos escritos pela nossa própria infraestrutura. */
 function clientIp(req) {
@@ -15,17 +21,31 @@ function clientIp(req) {
 }
 const isLoopback = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress || '');
 
-function readStream(req) {
+function readStream(req, max = config.maxJson) {
   return new Promise((resolve, reject) => {
-    const chunks = []; let size = 0;
+    const chunks = []; let size = 0, over = false;
     req.on('data', (c) => {
       size += c.length;
-      if (size > config.maxJson) { reject(new HttpError(413, 'Pedido demasiado grande.')); req.destroy(); return; }
+      if (over) { if (size > max * 4) req.destroy(); return; } // quem insiste em enviar muito mais é desligado
+      // Deixa de guardar, mas continua a receber: assim quem enviou lê a resposta 413 em vez de perder a ligação.
+      if (size > max) { over = true; chunks.length = 0; reject(new HttpError(413, 'Pedido demasiado grande.')); return; }
       chunks.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
+}
+
+/** Corpo em bytes (ficheiros). Na Vercel o corpo application/octet-stream já chega lido, como Buffer. */
+async function readRaw(req, max) {
+  let buf;
+  if (config.onVercel && 'body' in req) {
+    try { buf = req.body; } catch { throw new HttpError(400, 'Pedido inválido.'); }
+  }
+  if (!Buffer.isBuffer(buf)) buf = await readStream(req, max);
+  if (!buf.length) throw new HttpError(400, 'Ficheiro vazio.');
+  if (buf.length > max) throw new HttpError(413, 'Ficheiro demasiado grande.');
+  return buf;
 }
 
 async function readBody(req) {
@@ -35,7 +55,7 @@ async function readBody(req) {
     try { v = req.body; } catch { throw new HttpError(400, 'Pedido inválido.'); }
     if (v === undefined || v === null || v === '') return {};
   } else {
-    const text = await readStream(req);
+    const text = (await readStream(req)).toString('utf8');
     if (!text) return {};
     try { v = JSON.parse(text); } catch { throw new HttpError(400, 'Pedido inválido.'); }
   }
@@ -51,12 +71,12 @@ async function nodeApi(req, res) {
   catch { res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' }); return res.end('{"error":"Pedido inválido."}'); }
   const out = await handleApi({
     method: req.method, path: url.pathname, query: url.searchParams, headers: req.headers,
-    ip: clientIp(req), loopback: isLoopback(req), readBody: () => readBody(req),
+    ip: clientIp(req), loopback: isLoopback(req), readBody: () => readBody(req), readRaw: (max) => readRaw(req, max),
   });
   if (!req.complete) req.resume();
   if (res.headersSent) return;
   res.writeHead(out.status, out.headers);
-  res.end(JSON.stringify(out.body === undefined ? null : out.body));
+  res.end(out.raw ? out.body : JSON.stringify(out.body === undefined ? null : out.body));
 }
 
 module.exports = { nodeApi };

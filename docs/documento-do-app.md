@@ -1,6 +1,6 @@
 # Stand Estoque — Documento do app
 
-Versão 1.0 do documento · 13/11/2026 · Estado: planeamento, a aguardar aprovação para construir
+Versão 1.1 do documento · 13/11/2026 · Estado: V1 construída e publicada (aprovação do proprietário em 13/11/2026)
 
 "Stand Estoque" é um nome de trabalho. O nome final é decisão do proprietário.
 
@@ -46,7 +46,7 @@ O proprietário tem acesso total. Pode existir mais de um utilizador com perfil 
 
 ### 3.1 Dados
 
-Marca, modelo, versão, ano, cor, matrícula, número de chassis, quilometragem, preço, observações e fotografias (até 20).
+Marca, modelo, versão, ano, combustível, caixa, cor, matrícula, número de chassis, quilometragem, preço sugerido, observações e fotografias (até 20, com 11 fotografias padrão). O preço do carro é o sugerido pelo proprietário; cada vendedor pode definir o seu preço, que é o que aparece na página pública dele. Os documentos do carro (compra, importação, matrícula) só são vistos pelo proprietário.
 
 ### 3.2 Situação (onde o carro está)
 
@@ -209,6 +209,7 @@ Calculado em tempo real, com filtro por período.
 - Entregas previstas nos próximos dias.
 - Processos parados há mais de 3 dias.
 - Histórico de carros vendidos por cada vendedor.
+- Ranking de vendedores, meta mensal (carros por vendedor) e comissões: a pagar (vendas entregues), previstas (aprovadas, por entregar) e pagas.
 
 **Vendedor**
 
@@ -226,6 +227,8 @@ Todas as ações relevantes ficam registadas com autor e hora: criação e ediç
 ## 10. Arquitetura
 
 ### 10.1 Visão geral
+
+> **Como ficou construído (V1):** o app corre na Vercel (interface estática + uma função para a API, em Dublin) com base de dados Postgres no Supabase (Irlanda), em vez de um servidor único com SQLite. As fotografias e os documentos ficam na base de dados, e a rotina diária é chamada pelo agendador da Vercel. O desenho abaixo é o do planeamento inicial.
 
 ```
 Telemóvel / computador (navegador ou app instalado)
@@ -258,7 +261,8 @@ Um processo, uma base de dados e uma pasta, sem serviços de terceiros.
 
 | Tabela | Guarda |
 |---|---|
-| Utilizadores | Nome, e-mail, palavra-passe (hash), perfil, ativo |
+| Utilizadores | Nome, e-mail, telefone, fotografia de identificação, palavra-passe (hash), perfil, ativo |
+| Definições | Dados do stand: nome, NIF, morada, telefone, e-mail |
 | Sessões | Sessões de início de sessão |
 | Carros | Dados, situação, datas, processo ativo |
 | Fotografias | Fotografias de cada carro |
@@ -301,6 +305,8 @@ Um processo, uma base de dados e uma pasta, sem serviços de terceiros.
 ---
 
 ## 12. Decisões pendentes
+
+> Com a aprovação de 13/11/2026 para construir os restantes módulos, as propostas 12.1 a 12.5 foram adotadas tal como estão na tabela. O proprietário pode rever qualquer uma.
 
 | N.º | Decisão | Proposta |
 |---|---|---|

@@ -12,6 +12,7 @@ const path = require('node:path');
 const { config, SECURITY_HEADERS } = require('./src/core');
 const { db } = require('./src/db');
 const { nodeApi } = require('./src/http');
+const { runDaily } = require('./src/dashboard');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const TYPES = {
@@ -38,7 +39,7 @@ function serveStatic(res, pathname) {
 
 const server = http.createServer((req, res) => {
   const pathname = String(req.url || '/').split('?')[0];
-  if (pathname.startsWith('/api/')) {
+  if (pathname.startsWith('/api/') || pathname.startsWith('/c/') || pathname.startsWith('/v/')) { // /c/… e /v/… são as páginas públicas (carro e vendedor)
     return nodeApi(req, res).catch((e) => { console.error(e); if (!res.headersSent) { res.writeHead(500); res.end(); } });
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, SECURITY_HEADERS); return res.end(); }
@@ -49,4 +50,7 @@ const server = http.createServer((req, res) => {
 // Liga à base de dados antes de aceitar pedidos, para falhar logo se estiver mal configurada.
 db().then((d) => {
   server.listen(config.port, () => console.log(`${config.standName} em http://localhost:${config.port} (base de dados ${d.kind})`));
+  // Rotina diária (na Vercel é o agendador que a chama, ver vercel.json).
+  const daily = () => runDaily().catch((e) => console.error('rotina diária:', e.message));
+  daily(); setInterval(daily, 24 * 3600 * 1000).unref();
 }).catch((e) => { console.error('Não foi possível abrir a base de dados:', e.message); process.exit(1); });

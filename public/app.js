@@ -1,20 +1,30 @@
 'use strict';
-// BRM Automóveis — interface. Módulo 1: início de sessão, utilizadores e permissões.
+// BRM Automóveis — interface. Módulo 1: início de sessão, utilizadores, permissões, perfil e definições.
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = (name) => `<svg class="ic" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const initials = (n) => String(n || '?').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+// Círculo de identificação: a fotografia do utilizador ou, sem ela, as iniciais do nome.
+const avatar = (u, cls = '') => `<span class="avatar ${cls}">${u.photo ? `<img src="${esc(u.photo)}" alt="">` : esc(initials(u.name))}</span>`;
 const app = $('#app');
 let S = null; // estado vindo do servidor: { standName, setupNeeded, user, permissions, roles }
 
 // ---------------------------------------------------------------- servidor
-async function api(method, path, body) {
+// Barra fina no topo enquanto há pedidos a decorrer: o app nunca parece parado.
+let busy = 0;
+function track(promise) {
+  const bar = $('#bar');
+  if (++busy === 1 && bar) bar.className = 'on';
+  return promise.finally(() => { if (--busy === 0 && bar) { bar.className = 'done'; setTimeout(() => { if (!busy) bar.className = ''; }, 350); } });
+}
+
+async function request(method, path, body) {
   const res = await fetch(path, {
     method,
     headers: method === 'GET' ? {} : { 'Content-Type': 'application/json', 'X-Requested-With': 'stand-app' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: method === 'GET' ? undefined : JSON.stringify(body === undefined ? {} : body),
     credentials: 'same-origin',
   }).catch(() => { throw new Error('Sem ligação. Tente de novo.'); });
   const data = await res.json().catch(() => ({}));
@@ -22,9 +32,59 @@ async function api(method, path, body) {
     const err = new Error(data.error || 'Algo correu mal. Tente de novo.');
     err.code = data.code; err.status = res.status;
     // Sessão perdida ou palavra-passe provisória a meio da utilização: volta ao ecrã certo.
-    if ((err.code === 'no_session' || err.code === 'must_change_password') && S && S.user) boot();
+    if ((err.code === 'no_session' || err.code === 'must_change_password') && S && S.user) { cache.clear(); boot(); }
     throw err;
   }
+  return data;
+}
+
+// Memória das leituras. Uma página já visitada (ou pré-carregada) abre de imediato com o que está guardado;
+// em segundo plano pede-se a versão atual e, se mudou, o ecrã é redesenhado sem animação.
+const cache = new Map();    // endereço → { data, text, at }
+const pending = new Map();  // endereço → pedido em curso (para não pedir duas vezes o mesmo)
+const FRESH = 15000;        // durante 15 s não se volta a perguntar ao servidor
+const KEEP = 10 * 60000;    // ao fim de 10 minutos o que está guardado já não é mostrado
+
+function fetchFresh(path, quiet = false) {
+  if (pending.has(path)) return pending.get(path);
+  const p = request('GET', path).then((data) => { cache.set(path, { data, text: JSON.stringify(data), at: Date.now() }); return data; })
+    .finally(() => pending.delete(path));
+  pending.set(path, p);
+  return quiet ? p : track(p);
+}
+function cachedGet(path) {
+  const hit = cache.get(path), age = hit ? Date.now() - hit.at : Infinity;
+  if (!hit || age > KEEP) return fetchFresh(path);
+  if (age > FRESH) {
+    const shown = location.hash;
+    fetchFresh(path, true).then((data) => {
+      // Só redesenha se houve mesmo mudança, se a pessoa continua na mesma página e se não está a meio de escrever ou de um diálogo.
+      if (JSON.stringify(data) === hit.text || location.hash !== shown || $('dialog[open]')) return;
+      const el = document.activeElement;
+      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+      quietRender();
+    }).catch(() => {});
+  }
+  return Promise.resolve(hit.data);
+}
+/** Pede em segundo plano o que a pessoa vai provavelmente abrir a seguir. */
+function prefetch(paths) {
+  for (const p of paths) { const hit = cache.get(p); if (!hit || Date.now() - hit.at > FRESH) fetchFresh(p, true).catch(() => {}); }
+}
+
+async function api(method, path, body) {
+  if (method === 'GET') return path === '/api/state' ? track(request('GET', path)) : cachedGet(path);
+  const data = await track(request(method, path, body));
+  cache.clear(); // qualquer alteração pode mudar listas e fichas: o que estava guardado deixa de valer
+  return data;
+}
+// Envio de um ficheiro em bytes (fotografias e documentos).
+async function apiRaw(path, bytes) {
+  const res = await track(fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'stand-app' }, body: bytes, credentials: 'same-origin' }))
+    .catch(() => { throw new Error('Sem ligação. Tente de novo.'); });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Algo correu mal. Tente de novo.');
+  cache.clear();
   return data;
 }
 const can = (key) => !!(S.permissions && S.permissions[key] && S.permissions[key] !== 'nao');
@@ -43,10 +103,59 @@ const fmtDateTime = (iso) => {
     d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
 };
 
+// Milhares separados por espaço fino, à portuguesa: 28 900 € · 9 900 €
+const fmtNum = (n) => String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f');
+const fmtEuro = (n) => `${fmtNum(n)}\u00a0€`;
+// Datas vindas do servidor como AAAA-MM-DD: 22/11 (ou 22/11/2027 quando o ano não é o atual).
+const fmtDay = (iso) => {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}${Number(y) === new Date().getFullYear() ? '' : `/${y}`}`;
+};
+// Ecrãs de cada módulo: cada ficheiro (estoque.js, …) regista aqui os seus, pela chave da página.
+window.VIEWS = window.VIEWS || {};
+
 function randomPassword() {
   const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const buf = crypto.getRandomValues(new Uint32Array(12));
   return [...buf].map((n) => chars[n % chars.length]).join('');
+}
+
+// Fotografia de identificação: recortada ao quadrado e reduzida no próprio aparelho antes de ser enviada,
+// para funcionar bem com rede móvel fraca e não ocupar espaço.
+const PHOTO_SIZE = 320;
+async function photoDataUrl(file) {
+  if (!file || !/^image\//.test(file.type)) throw new Error('Escolha um ficheiro de imagem.');
+  let img;
+  try {
+    img = 'createImageBitmap' in window
+      ? await createImageBitmap(file, { imageOrientation: 'from-image' })
+      : await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(file); });
+  } catch { throw new Error('Não foi possível ler esta imagem. Experimente JPG ou PNG.'); }
+  const side = Math.min(img.width, img.height);
+  const c = document.createElement('canvas'); c.width = c.height = PHOTO_SIZE;
+  const g = c.getContext('2d');
+  g.fillStyle = '#111'; g.fillRect(0, 0, PHOTO_SIZE, PHOTO_SIZE);
+  g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, PHOTO_SIZE, PHOTO_SIZE);
+  return c.toDataURL('image/jpeg', 0.86);
+}
+// Bloco "fotografia + botões". `base` é o endereço da API (/api/me ou /api/users/ID); `done` corre depois de cada alteração.
+const photoBlock = (u) => `<div class="photo-edit">${avatar(u, 'xl')}
+  <div><div class="photo-btns"><label class="btn sm">${ic('camera')}${u.photo ? 'Trocar fotografia' : 'Adicionar fotografia'}<input type="file" accept="image/*" data-photo hidden></label>
+    ${u.photo ? '<button type="button" class="btn sm" data-photo-del>Remover</button>' : ''}</div>
+    <small>No telemóvel pode tirar a fotografia na hora. Fica recortada em círculo.</small></div></div>`;
+function wirePhoto(root, base, done) {
+  const input = $('[data-photo]', root), del = $('[data-photo-del]', root);
+  input.addEventListener('change', async () => {
+    const file = input.files[0]; input.value = '';
+    if (!file) return;
+    try { await api('PUT', `${base}/photo`, { image: await photoDataUrl(file) }); toast('Fotografia guardada.'); await done(); }
+    catch (e) { toast(e.message, true); }
+  });
+  if (del) del.addEventListener('click', async () => {
+    try { await api('DELETE', `${base}/photo`); toast('Fotografia removida.'); await done(); }
+    catch (e) { toast(e.message, true); }
+  });
 }
 
 // Campo de palavra-passe com botão de mostrar/esconder.
@@ -65,7 +174,9 @@ function wireForm(form, onSubmit) {
     const err = $('.err', form), btn = $('button[type=submit]', form);
     if (err) err.classList.remove('show');
     btn.disabled = true;
-    try { await onSubmit(Object.fromEntries(new FormData(form))); }
+    const data = Object.fromEntries(new FormData(form));
+    if (e.submitter && e.submitter.name) data[e.submitter.name] = e.submitter.value; // qual dos botões foi usado
+    try { await onSubmit(data); }
     catch (ex) { if (err) { err.textContent = ex.message; err.classList.add('show'); } else toast(ex.message, true); }
     finally { btn.disabled = false; }
   });
@@ -124,7 +235,7 @@ function viewMustChange() {
   $('#out').addEventListener('click', logout);
 }
 
-async function logout() { await api('POST', '/api/logout').catch(() => {}); location.hash = ''; await boot(); }
+async function logout() { await api('POST', '/api/logout').catch(() => {}); cache.clear(); shellSeen = false; location.hash = ''; await boot(); }
 
 // ---------------------------------------------------------------- estrutura e navegação
 const PAGES = {
@@ -143,37 +254,131 @@ const NAV = {
   seller: { side: ['estoque', 'clientes', 'processos', 'painel'], tabs: ['estoque', 'clientes', 'processos', 'painel', 'conta'], home: 'estoque' },
 };
 
+// O menu é redesenhado a cada página; guardar onde estava o indicador permite que ele deslize até ao novo sítio.
+const indPos = {};
+let shellSeen = false;
+function placeIndicator(nav, id, animate = true) {
+  const ind = $('.ind', nav), on = $('a.on', nav);
+  if (!ind || !nav.offsetWidth) return; // menu escondido neste tamanho de ecrã
+  const put = (p) => { ind.style.transform = `translateX(${p.x}px)`; ind.style.width = `${p.w}px`; };
+  if (!on) { ind.classList.remove('show'); return; }
+  const to = { x: on.offsetLeft, w: on.offsetWidth };
+  const from = animate && indPos[id];
+  if (from) { ind.style.transition = 'none'; put(from); ind.classList.add('show'); void ind.offsetWidth; ind.style.transition = ''; }
+  put(to); ind.classList.add('show');
+  indPos[id] = to;
+}
+const placeIndicators = (animate) => { for (const [sel, id] of [['.navpill', 'top'], ['.tabbar', 'tabs']]) { const n = $(sel); if (n) placeIndicator(n, id, animate); } };
+window.addEventListener('resize', () => placeIndicators(false));
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => placeIndicators(false));
+
+// Brilho dos cartões a seguir o ponteiro.
+let glow = null;
+document.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') return;
+  const first = !glow; glow = e;
+  if (first) requestAnimationFrame(() => {
+    const ev = glow; glow = null;
+    const c = ev.target.closest && ev.target.closest('.card');
+    if (!c) return;
+    const r = c.getBoundingClientRect();
+    c.style.setProperty('--mx', `${ev.clientX - r.left}px`); c.style.setProperty('--my', `${ev.clientY - r.top}px`);
+  });
+}, { passive: true });
+
+// O que cada página pede ao servidor. Serve para pré-carregar: tudo o que o menu mostra logo a seguir a entrar,
+// e cada página quando o ponteiro (ou o dedo) chega ao botão dela.
+const PAGE_DATA = {
+  painel: () => [`/api/dashboard?periodo=${typeof dashPeriod === 'string' ? dashPeriod : 'mes'}`],
+  estoque: () => ['/api/cars'],
+  clientes: () => ['/api/clients'],
+  processos: () => ['/api/processes'],
+  financiamentos: () => ['/api/processes'],
+  vendedores: () => ['/api/users', '/api/permissions', '/api/audit', '/api/audit?tipo=acessos'],
+  definicoes: () => ['/api/settings'],
+};
+function dataFor(hash) {
+  const [key, id] = String(hash).replace(/^.*#\/?/, '').split('/');
+  if (id && /^\d+$/.test(id)) {
+    if (key === 'estoque') return [`/api/cars/${id}`, '/api/cars'];
+    if (key === 'clientes') return [`/api/clients/${id}`];
+    if (key === 'processos' || key === 'financiamentos') return [`/api/processes/${id}`];
+  }
+  const page = PAGES[key];
+  if (!PAGE_DATA[key] || (page && page.permission && !can(page.permission))) return [];
+  return PAGE_DATA[key]();
+}
+function prefetchAll() {
+  if (!S || !S.user || S.user.mustChangePassword) return;
+  const nav = NAV[S.user.role];
+  prefetch([...new Set([...nav.side, ...nav.tabs].flatMap((k) => dataFor(`#/${k}`)))]);
+}
+// Ao aproximar o ponteiro ou tocar numa ligação, os dados dessa página começam logo a ser pedidos.
+for (const ev of ['pointerenter', 'touchstart', 'focusin']) {
+  document.addEventListener(ev, (e) => {
+    const a = e.target.closest && e.target.closest('a[href^="#/"]');
+    if (a && S && S.user) prefetch(dataFor(a.getAttribute('href')));
+  }, { capture: true, passive: true });
+}
+// Ao voltar ao separador depois de um tempo fora, atualiza em segundo plano.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) prefetchAll(); });
+
+// Redesenha a página atual sem animações nem salto de posição (usado quando chegam dados mais recentes).
+let quiet = false;
+function quietRender() {
+  const y = window.scrollY;
+  quiet = true; document.documentElement.classList.add('quiet');
+  Promise.resolve(render()).finally(() => {
+    window.scrollTo(0, y); quiet = false;
+    setTimeout(() => document.documentElement.classList.remove('quiet'), 60);
+  });
+}
+
+let openAddUser = false; // pedido pela doca: abrir "Adicionar utilizador" ao chegar a Vendedores
+
 function shell(pageKey, body) {
-  const nav = NAV[S.user.role], page = PAGES[pageKey];
+  const nav = NAV[S.user.role];
   // No telemóvel, as páginas que não cabem na barra ficam dentro de "Mais".
   const tabOn = nav.tabs.includes(pageKey) ? pageKey : (nav.tabs.includes('mais') ? 'mais' : null);
   const link = (k, on) => `<a href="#/${k}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${ic(PAGES[k].icon)}<span>${PAGES[k].label}</span></a>`;
+  const dock = (k, tip) => `<a href="#/${k}" class="${k === pageKey ? 'on' : ''}" data-tip="${tip}" aria-label="${tip}">${ic(PAGES[k].icon)}</a>`;
   app.innerHTML = `
-    <div class="shell">
-      <aside class="glass side">
-        <a href="#/${nav.home}"><span class="logo" role="img" aria-label="BRM Automóveis"></span></a>
-        <hr><p class="cap">GESTÃO DO STAND</p>
-        <nav class="nav" aria-label="Menu">${nav.side.map((k) => link(k, k === pageKey)).join('')}</nav>
-        <a class="me" href="#/conta"><span class="avatar">${ic('vendedores')}</span>
-          <span><strong>${esc(S.user.name)}</strong><small>${esc(S.roles[S.user.role])}</small></span>${ic('chevron')}</a>
+    <div class="shell ${shellSeen ? 'seen' : ''}">
+      <header class="top">
+        <a class="brand" href="#/${nav.home}"><span class="logo" role="img" aria-label="${esc(S.standName)}"></span></a>
+        <nav class="glass navpill" aria-label="Menu"><span class="ind"></span>${nav.side.map((k) => link(k, k === pageKey)).join('')}</nav>
+        <a class="who" href="#/conta" aria-label="A minha conta">${avatar(S.user)}<span>${esc(S.user.name)}<small>${esc(S.roles[S.user.role])}</small></span></a>
+      </header>
+      <aside class="glass dock" aria-label="Atalhos">
+        ${can('users.manage') ? `<button type="button" id="dock-add" data-tip="Adicionar utilizador" aria-label="Adicionar utilizador">${ic('plus')}</button>` : ''}
+        ${dock('conta', 'A minha conta')}
+        ${can('settings.manage') ? dock('definicoes', 'Definições') : ''}
+        <hr><button type="button" id="dock-out" data-tip="Terminar sessão" aria-label="Terminar sessão">${ic('out')}</button>
       </aside>
-      <section class="glass main">
-        <header class="topbar"><p class="crumb">Gestão<i>/</i><b>${page.label}</b></p><span class="sp"></span>
-          <a class="who" href="#/conta"><span class="avatar">${ic('vendedores')}</span>${esc(S.user.name)}${ic('chevron')}</a></header>
-        <header class="m-head"><span class="logo" role="img" aria-label="BRM Automóveis"></span><a href="#/conta" aria-label="A minha conta">${ic('vendedores')}</a></header>
-        <div class="page" id="page">${body}</div>
-      </section>
+      <main class="page" id="page">${body}</main>
     </div>
-    <nav class="glass tabbar" aria-label="Menu">${nav.tabs.map((k) => link(k, k === tabOn)).join('')}</nav>`;
+    <nav class="glass tabbar" aria-label="Menu"><span class="ind"></span>${nav.tabs.map((k) => link(k, k === tabOn)).join('')}</nav>`;
+  shellSeen = true;
+  placeIndicators(!quiet);
+  $('#dock-out').addEventListener('click', logout);
+  const add = $('#dock-add');
+  if (add) add.addEventListener('click', () => {
+    if (pageKey === 'vendedores') return dialogUser();
+    openAddUser = true; location.hash = '#/vendedores';
+  });
+  if (!quiet) window.scrollTo(0, 0);
   return $('#page');
 }
+
+// Blocos a cintilar enquanto os dados chegam do servidor.
+const skeleton = (n, cls = '') => `<div class="skel-list ${cls}">${'<div class="skel"></div>'.repeat(n)}</div>`;
 
 const pageHead = (title, sub, action = '') => `<div class="page-head"><div><h1>${title}</h1><p>${sub}</p></div>${action}</div>`;
 
 function viewPlaceholder(key) {
   shell(key, `${pageHead(PAGES[key].label, 'Módulo ainda por construir.')}
     <div class="card empty">${ic('tools')}<h2>Em construção</h2>
-    <p>Este ecrã chega num dos próximos módulos. Por agora estão prontos o início de sessão, os utilizadores e as permissões.</p></div>`);
+    <p>Este ecrã ainda não está disponível.</p></div>`);
 }
 function viewForbidden(key) {
   shell(key, `${pageHead(PAGES[key].label, '')}
@@ -186,8 +391,9 @@ let usersTab = 'users';
 async function viewUsers() {
   const page = shell('vendedores', `${pageHead('Vendedores', 'Quem entra no app e o que pode fazer.',
     `<button class="btn primary" id="add">${ic('plus')}Adicionar utilizador</button>`)}
-    <div class="tabs" role="tablist"></div><div id="tab"></div>`);
+    <div class="tabs" role="tablist"><div class="skel pillbar"></div></div><div id="tab">${skeleton(4)}</div>`);
   $('#add', page).addEventListener('click', () => dialogUser());
+  if (openAddUser) { openAddUser = false; dialogUser(); }
   const [users, perms, log, access] = await Promise.all([api('GET', '/api/users'), api('GET', '/api/permissions'),
     api('GET', '/api/audit'), api('GET', '/api/audit?tipo=acessos')]);
   if (!$('#tab')) return; // o utilizador saiu do ecrã entretanto
@@ -212,8 +418,8 @@ function drawUsers(el, users) {
       : u.mustChangePassword ? '<span class="pill warn"><b>Palavra-passe provisória</b></span>'
       : '<span class="pill ok"><b>Ativo</b></span>';
     return `<article class="card user ${u.active ? '' : 'off'}">
-      <div class="id"><span class="avatar">${esc(initials(u.name))}</span>
-        <div style="min-width:0"><strong>${esc(u.name)}${me ? '<span class="you">você</span>' : ''}</strong><small>${esc(u.email)}</small></div></div>
+      <div class="id">${avatar(u)}
+        <div style="min-width:0"><strong>${esc(u.name)}${me ? '<span class="you">você</span>' : ''}</strong><small>${esc(u.email)}${u.phone ? ` · ${esc(u.phone)}` : ''}</small></div></div>
       <div class="tags"><span class="pill ${u.role === 'owner' ? 'red' : 'plain'}"><b>${esc(S.roles[u.role])}</b></span></div>
       <div class="tags">${state}</div>
       <div class="last">${u.lastLoginAt ? `${fmtDateTime(u.lastLoginAt)}<span>último acesso</span>` : 'Ainda não entrou'}</div>
@@ -244,7 +450,7 @@ function drawPermissions(el, { roles, permissions }) {
   el.innerHTML = `<div class="card"><table class="matrix">
     <thead><tr><th>O que pode fazer</th><th class="c">${esc(roles.owner)}</th><th class="c">${esc(roles.seller)}</th></tr></thead>
     <tbody>${rows}</tbody></table></div>
-    <p class="note">"Só os seus" inclui os clientes que o proprietário liberar a esse vendedor. As regras de Estoque, Clientes, Vendas e Painel entram em vigor à medida que cada módulo for construído.</p>`;
+    <p class="note">"Só os seus" inclui os clientes que o proprietário liberar a esse vendedor.</p>`;
 }
 
 function drawLog(el, log) {
@@ -254,8 +460,9 @@ function drawLog(el, log) {
 }
 
 // ---------------------------------------------------------------- diálogos
-function openDialog(html, onSubmit) {
+function openDialog(html, onSubmit, cls = '') {
   const d = document.createElement('dialog');
+  d.className = cls;
   d.innerHTML = `<form novalidate>${html}</form>`;
   document.body.append(d);
   d.addEventListener('close', () => d.remove());
@@ -277,22 +484,32 @@ function dialogUser(u) {
   const self = u && u.id === S.user.id;
   const d = openDialog(`
     <h2>${u ? 'Editar utilizador' : 'Adicionar utilizador'}</h2>
-    <p class="lead">${u ? 'Altere o nome, o e-mail ou o perfil.' : 'Crie o acesso de um vendedor ou de outro proprietário.'}</p>
+    <p class="lead">${u ? 'Altere a fotografia, o nome, os contactos ou o perfil.' : 'Crie o acesso de um vendedor ou de outro proprietário. A fotografia pode ser posta depois.'}</p>
+    ${u ? photoBlock(u) : ''}
     <label class="field"><span>Nome</span><input class="input" name="name" required value="${esc(u ? u.name : '')}"></label>
     <label class="field"><span>E-mail</span><input class="input" type="email" name="email" required value="${esc(u ? u.email : '')}"></label>
+    ${u ? `<label class="field"><span>Telefone</span><input class="input" type="tel" name="phone" autocomplete="off" value="${esc(u.phone || '')}"></label>` : ''}
     <label class="field"><span>Perfil</span><select class="input" name="role" ${self ? 'disabled' : ''}>
       <option value="seller" ${u && u.role === 'seller' ? 'selected' : ''}>Vendedor</option>
       <option value="owner" ${u && u.role === 'owner' ? 'selected' : ''}>Proprietário (acesso total)</option></select>
       ${self ? '<small>Não pode alterar o seu próprio perfil.</small>' : ''}</label>
+    ${u && can('commissions.manage') ? `<div class="grid2 terms"><label class="field span2"><span>Meta mensal (carros vendidos)</span><input class="input" name="goalCars" inputmode="numeric" maxlength="3" value="${esc(u.goalCars ?? '')}" placeholder="Sem meta"></label>
+      <label class="field"><span>Comissão</span><select class="input" name="commissionType"><option value="">Sem comissão</option>
+        <option value="percent" ${u.commissionType === 'percent' ? 'selected' : ''}>% do preço do carro</option><option value="fixed" ${u.commissionType === 'fixed' ? 'selected' : ''}>€ por carro vendido</option></select></label>
+      <label class="field"><span>Valor da comissão</span><input class="input" name="commissionValue" inputmode="decimal" maxlength="10" value="${esc(u.commissionValue ?? '')}" placeholder="Ex.: 1,5 ou 300"></label>
+      <p class="fine span2">A meta e a comissão são só deste utilizador. A comissão de cada venda fica fixada quando a venda é aprovada.</p></div>` : ''}
     ${u ? '' : provisionalField()}
     ${dialogButtons(u ? 'Guardar' : 'Criar utilizador')}`,
   async (v) => {
-    if (u) await api('PATCH', `/api/users/${u.id}`, self ? { name: v.name, email: v.email } : { name: v.name, email: v.email, role: v.role });
+    const terms = 'goalCars' in v ? { goalCars: v.goalCars, commissionType: v.commissionType, commissionValue: v.commissionType ? v.commissionValue : '' } : {};
+    if (u) await api('PATCH', `/api/users/${u.id}`, { name: v.name, email: v.email, phone: v.phone, ...terms, ...(self ? {} : { role: v.role }) });
     else await api('POST', '/api/users', v);
     toast(u ? 'Utilizador atualizado.' : 'Utilizador criado.');
     if (self) await boot(); else viewUsers();
   });
   if (!u) wireGen(d);
+  // A fotografia grava logo; depois reabre a lista (e a sessão, se for a própria) já com a imagem nova.
+  else wirePhoto(d, `/api/users/${u.id}`, async () => { d.close(); if (self) await boot(); else await viewUsers(); });
 }
 
 function dialogReset(u) {
@@ -316,20 +533,61 @@ function dialogToggle(u) {
 
 // ---------------------------------------------------------------- conta e "mais"
 function viewAccount() {
-  const page = shell('conta', `${pageHead('A minha conta', 'Os seus dados de acesso.')}
+  const u = S.user;
+  const page = shell('conta', `${pageHead('A minha conta', 'O seu perfil e os seus dados de acesso.')}
     <div class="cols">
-      <div class="card box"><h2>Dados</h2><p>Para alterar o nome ou o e-mail, fale com o proprietário.</p>
-        <dl class="kv"><dt>Nome</dt><dd>${esc(S.user.name)}</dd><dt>E-mail</dt><dd>${esc(S.user.email)}</dd><dt>Perfil</dt><dd>${esc(S.roles[S.user.role])}</dd></dl>
-        <button class="btn danger" id="out">${ic('out')}Terminar sessão</button></div>
-      <form class="card box" novalidate><h2>Alterar palavra-passe</h2><p>As suas outras sessões abertas são terminadas.</p>
+      <form class="card box" id="profile" novalidate><h2>Perfil</h2><p>É assim que a equipa o identifica no app.</p>
+        ${photoBlock(u)}
         <div class="err" role="alert"></div>
-        ${pwField('current', 'Palavra-passe atual')}
-        ${pwField('password', 'Nova palavra-passe', { hint: 'Pelo menos 8 caracteres.', auto: 'new-password' })}
-        <button class="btn primary" type="submit">Guardar</button></form>
+        <label class="field"><span>Nome</span><input class="input" name="name" autocomplete="name" required maxlength="80" value="${esc(u.name)}"></label>
+        <label class="field"><span>Telefone</span><input class="input" type="tel" name="phone" autocomplete="tel" maxlength="30" value="${esc(u.phone || '')}"></label>
+        <dl class="kv"><dt>E-mail</dt><dd>${esc(u.email)}</dd><dt>Perfil</dt><dd>${esc(S.roles[u.role])}</dd></dl>
+        <p class="fine">${can('users.manage') ? 'O e-mail de acesso altera-se em Vendedores.' : 'Para alterar o e-mail de acesso, fale com o proprietário.'}</p>
+        <button class="btn primary" type="submit">Guardar perfil</button></form>
+      <div class="stack">
+        <form class="card box" id="pw" novalidate><h2>Alterar palavra-passe</h2><p>As suas outras sessões abertas são terminadas.</p>
+          <div class="err" role="alert"></div>
+          ${pwField('current', 'Palavra-passe atual')}
+          ${pwField('password', 'Nova palavra-passe', { hint: 'Pelo menos 8 caracteres.', auto: 'new-password' })}
+          <button class="btn primary" type="submit">Guardar</button></form>
+        <div class="card box"><h2>Sessão</h2><p>${u.lastLoginAt ? `Último início de sessão: ${fmtDateTime(u.lastLoginAt)}.` : 'Sessão iniciada neste aparelho.'}</p>
+          <button class="btn danger" id="out">${ic('out')}Terminar sessão</button></div>
+      </div>
     </div>`);
   $('#out', page).addEventListener('click', logout);
-  const form = $('form', page);
-  wireForm(form, async (v) => { await api('POST', '/api/me/password', v); form.reset(); toast('Palavra-passe alterada.'); });
+  wirePhoto(page, '/api/me', boot);
+  wireForm($('#profile', page), async (v) => { await api('PATCH', '/api/me', { name: v.name, phone: v.phone }); toast('Perfil guardado.'); await boot(); });
+  const pw = $('#pw', page);
+  wireForm(pw, async (v) => { await api('POST', '/api/me/password', v); pw.reset(); toast('Palavra-passe alterada.'); });
+}
+
+// ---------------------------------------------------------------- definições do stand (proprietário)
+async function viewSettings() {
+  const page = shell('definicoes', `${pageHead('Definições', 'Os dados do stand e as regras de acesso.')}<div id="settings"><div class="skel-list two"><div class="skel tall"></div><div class="skel tall"></div></div></div>`);
+  const st = await api('GET', '/api/settings');
+  const el = $('#settings', page);
+  if (!el) return; // o utilizador saiu do ecrã entretanto
+  const f = (name, label, attrs = '', hint = '') => `<label class="field"><span>${label}</span>
+    <input class="input" name="${name}" value="${esc(st[name])}" ${attrs}>${hint ? `<small>${hint}</small>` : ''}</label>`;
+  el.innerHTML = `<div class="cols">
+    <form class="card box" novalidate><h2>Dados do stand</h2><p>Identificam o stand no app e nos documentos dos próximos módulos.</p>
+      <div class="err" role="alert"></div>
+      ${f('standName', 'Nome do stand', 'required maxlength="60"')}
+      ${f('nif', 'NIF', 'inputmode="numeric" maxlength="9" autocomplete="off"', '9 algarismos.')}
+      ${f('address', 'Morada', 'maxlength="200" autocomplete="street-address"')}
+      ${f('phone', 'Telefone', 'type="tel" maxlength="30"')}
+      ${f('email', 'E-mail', 'type="email" maxlength="200"')}
+      <button class="btn primary" type="submit">Guardar definições</button></form>
+    <div class="stack">
+      <div class="card box"><h2>Equipa e acessos</h2><p>Quem entra no app e o que cada perfil pode fazer.</p>
+        <div class="card menu flat"><a href="#/vendedores">${ic('vendedores')}Vendedores, metas e comissões${ic('right')}</a>
+          <a href="#/conta">${ic('conta')}A minha conta${ic('right')}</a></div></div>
+      <div class="card box"><h2>Segurança das sessões</h2><p>Regras fixas do app, iguais para todos.</p>
+        <ul class="facts"><li>Uma sessão sem uso termina ao fim de 7 dias.</li><li>Qualquer sessão termina ao fim de 30 dias.</li>
+          <li>Depois de 5 palavras-passe erradas seguidas, cada nova tentativa tem de esperar.</li>
+          <li>Desativar um utilizador ou repor a palavra-passe termina as sessões dele de imediato.</li></ul></div>
+    </div></div>`;
+  wireForm($('form', el), async (v) => { await api('PUT', '/api/settings', v); toast('Definições guardadas.'); await boot(); });
 }
 
 function viewMore() {
@@ -347,18 +605,21 @@ function render() {
   if (!S.user) return viewLogin();
   if (S.user.mustChangePassword) return viewMustChange();
   const nav = NAV[S.user.role];
-  const key = location.hash.replace(/^#\/?/, '').split('/')[0] || nav.home;
+  const [key = nav.home, ...rest] = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const page = Object.hasOwn(PAGES, key) ? PAGES[key] : null;
   if (!page) { location.hash = `#/${nav.home}`; return; }
   if (page.permission && !can(page.permission)) return viewForbidden(key);
   if (key === 'vendedores') return viewUsers().catch((e) => toast(e.message, true));
+  // (as restantes páginas devolvem a sua própria promessa mais abaixo)
   if (key === 'conta') return viewAccount();
+  if (key === 'definicoes') return viewSettings().catch((e) => toast(e.message, true));
   if (key === 'mais') return viewMore();
+  if (VIEWS[key]) return Promise.resolve(VIEWS[key](rest)).catch((e) => toast(e.message, true));
   return viewPlaceholder(key);
 }
 
 async function boot() {
-  try { S = await api('GET', '/api/state'); render(); }
+  try { S = await api('GET', '/api/state'); document.title = S.standName; render(); prefetchAll(); }
   catch (e) { app.innerHTML = `<p class="boot">${esc(e.message)}</p>`; }
 }
 window.addEventListener('hashchange', () => { if (S) render(); });

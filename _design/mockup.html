@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<title>BRM Automóveis — proposta visual</title>
+<style>
+@font-face { font-family: Inter; src: url(assets/inter.woff2) format('woff2'); font-weight: 100 900; }
+:root {
+  --red: #e11d2e; --red-hi: #ff4d5a; --red-deep: #8f0d1a;
+  --txt: #fff; --txt2: rgba(255,255,255,.64); --txt3: rgba(255,255,255,.4);
+  --glass: rgba(255,255,255,.055); --glass-hi: rgba(255,255,255,.09);
+  --line: rgba(255,255,255,.11); --line-hi: rgba(255,255,255,.22);
+  --ok: #46e0a0; --warn: #ffb648; --info: #6cb6ff;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #000; color: var(--txt); font-family: Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+#board { width: 2350px; padding: 56px 60px 64px; background: #000; }
+.board-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 36px; }
+.board-head p { color: var(--txt3); font-size: 15px; letter-spacing: .14em; text-transform: uppercase; }
+.row { display: flex; gap: 48px; align-items: flex-start; }
+
+.logo { display: block; aspect-ratio: 253/76; background: linear-gradient(100deg, #fff 0%, #fff 38%, var(--red-hi) 72%, var(--red) 100%);
+  -webkit-mask: url(assets/logo-brm.png) center/contain no-repeat; mask: url(assets/logo-brm.png) center/contain no-repeat; }
+
+/* ---------- ecrãs ---------- */
+.screen { position: relative; overflow: hidden; background: #000; border: 1px solid rgba(255,255,255,.14); }
+.screen::before, .screen::after { content: ""; position: absolute; border-radius: 50%; filter: blur(90px); pointer-events: none; }
+.screen::before { width: 560px; height: 560px; left: -160px; top: -200px; background: radial-gradient(circle, rgba(225,29,46,.62), transparent 68%); }
+.screen::after { width: 640px; height: 640px; right: -180px; bottom: -280px; background: radial-gradient(circle, rgba(225,29,46,.42), transparent 68%); }
+.glow3 { position: absolute; width: 380px; height: 380px; left: 46%; top: 30%; border-radius: 50%; filter: blur(100px);
+  background: radial-gradient(circle, rgba(255,255,255,.10), transparent 70%); pointer-events: none; }
+
+.glass { position: relative; background: linear-gradient(145deg, var(--glass-hi), rgba(255,255,255,.03)); border: 1px solid var(--line);
+  border-top-color: var(--line-hi); border-radius: 22px; backdrop-filter: blur(28px) saturate(140%); -webkit-backdrop-filter: blur(28px) saturate(140%);
+  box-shadow: 0 24px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08); }
+
+.pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 99px; font-size: 12px; font-weight: 550;
+  background: rgba(255,255,255,.07); border: 1px solid var(--line); white-space: nowrap; }
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
+.pill.ok { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.info { color: var(--info); } .pill.bad { color: var(--red-hi); }
+.pill.mute { color: var(--txt2); }
+.pill span { color: #fff; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 14px;
+  font-size: 14px; font-weight: 600; color: #fff; border: 1px solid var(--line-hi); background: rgba(255,255,255,.08); }
+.btn.primary { border-color: rgba(255,120,130,.55); background: linear-gradient(135deg, var(--red-hi), var(--red) 55%, var(--red-deep));
+  box-shadow: 0 10px 30px rgba(225,29,46,.45), inset 0 1px 0 rgba(255,255,255,.35); }
+
+/* ---------- desktop ---------- */
+.desktop { width: 1380px; height: 868px; border-radius: 26px; display: flex; gap: 18px; padding: 18px; }
+.side { width: 232px; padding: 26px 16px 18px; display: flex; flex-direction: column; z-index: 1; }
+.side .logo { width: 150px; margin: 0 8px 34px; }
+.nav a { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 14px; border-radius: 13px; color: var(--txt2); font-size: 14.500px; font-weight: 500; margin-bottom: 4px; }
+.nav a svg { width: 19px; height: 19px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.700; stroke-linecap: round; stroke-linejoin: round; }
+.nav a.on { color: #fff; background: linear-gradient(90deg, rgba(225,29,46,.42), rgba(225,29,46,.08)); border: 1px solid rgba(255,110,120,.35);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14); }
+.nav a b { margin-left: auto; font-size: 11.500px; font-weight: 650; background: var(--red); padding: 2px 8px; border-radius: 99px; color: #fff; }
+.side .me { margin-top: auto; display: flex; align-items: center; gap: 11px; padding: 12px; border-radius: 15px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 650;
+  background: linear-gradient(135deg, #fff, #ffb3b9 45%, var(--red)); color: #1a0306; flex: none; }
+.me strong { display: block; font-size: 13.500px; } .me small { color: var(--txt3); font-size: 12px; }
+
+.main { flex: 1; display: flex; flex-direction: column; gap: 16px; z-index: 1; min-width: 0; }
+.top { display: flex; align-items: center; gap: 14px; padding: 6px 4px 2px; }
+.top h1 { font-size: 27px; font-weight: 680; letter-spacing: -.02em; }
+.top p { color: var(--txt2); font-size: 14px; margin-top: 3px; }
+.top .sp { flex: 1; }
+.search { height: 44px; width: 250px; border-radius: 14px; padding: 0 16px; display: flex; align-items: center; gap: 10px; color: var(--txt3); font-size: 14px; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.kpi { padding: 20px 22px; }
+.kpi label { color: var(--txt2); font-size: 13px; font-weight: 500; }
+.kpi .v { font-size: 33px; font-weight: 680; letter-spacing: -.03em; margin: 9px 0 7px; font-variant-numeric: tabular-nums; }
+.kpi .d { font-size: 12.500px; color: var(--txt3); } .kpi .d em { font-style: normal; color: var(--ok); font-weight: 600; }
+.kpi.hero { background: linear-gradient(140deg, rgba(255,77,90,.5), rgba(225,29,46,.2) 55%, rgba(255,255,255,.04)); border-color: rgba(255,120,130,.4); }
+.kpi.hero label, .kpi.hero .d { color: rgba(255,255,255,.8); }
+
+.grid2 { display: grid; grid-template-columns: 1.150fr 1fr; gap: 16px; }
+.card { padding: 22px 24px; }
+.card h2 { font-size: 15.500px; font-weight: 620; display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.card h2 small { color: var(--txt3); font-weight: 500; font-size: 12.500px; }
+.bar { display: grid; grid-template-columns: 118px 1fr 92px; align-items: center; gap: 14px; margin-bottom: 13px; font-size: 13.500px; }
+.bar .n { color: var(--txt2); } .bar .val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.bar .val small { color: var(--txt3); font-weight: 500; margin-left: 4px; }
+.track { height: 10px; border-radius: 99px; background: rgba(255,255,255,.07); overflow: hidden; }
+.track i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #fff, var(--red-hi) 60%, var(--red)); box-shadow: 0 0 16px rgba(255,77,90,.5); }
+.funnel .bar { grid-template-columns: 172px 1fr 28px; }
+.funnel .track i { background: rgba(255,255,255,.55); box-shadow: none; }
+.funnel .ok i { background: var(--ok); } .funnel .bad i { background: var(--red-hi); } .funnel .warn i { background: var(--warn); }
+
+.cars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.car { padding: 10px 10px 16px; }
+.photo { height: 158px; border-radius: 15px; position: relative; overflow: hidden; display: grid; place-items: end center;
+  background: radial-gradient(120% 90% at 50% 110%, rgba(255,255,255,.2), transparent 60%), linear-gradient(160deg, #1c1c20, #08080a); border: 1px solid rgba(255,255,255,.07); }
+.photo svg { width: 74%; height: auto; margin-bottom: 14px; filter: drop-shadow(0 12px 14px rgba(0,0,0,.7)); }
+.photo .pill { position: absolute; left: 9px; top: 9px; background: rgba(0,0,0,.55); backdrop-filter: blur(10px); }
+.car h3 { font-size: 14.500px; font-weight: 620; margin: 12px 6px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.car .meta { color: var(--txt3); font-size: 12.500px; margin: 0 6px; }
+.car .foot { display: flex; align-items: baseline; justify-content: space-between; margin: 11px 6px 0; }
+.car .price { font-size: 17px; font-weight: 680; font-variant-numeric: tabular-nums; }
+.car .when { font-size: 11.500px; color: var(--txt2); }
+
+/* ---------- telemóvel ---------- */
+.phone { width: 348px; height: 740px; border-radius: 46px; padding: 0; border: 1px solid rgba(255,255,255,.22);
+  box-shadow: 0 0 0 9px #0b0b0d, 0 0 0 10px rgba(255,255,255,.12), 0 40px 90px rgba(0,0,0,.8); margin: 10px; }
+.phone::before { width: 360px; height: 360px; left: -140px; top: -120px; }
+.phone::after { width: 380px; height: 380px; right: -170px; bottom: -120px; }
+.pin { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; padding: 14px 16px 0; }
+.status { display: flex; justify-content: space-between; font-size: 13px; font-weight: 620; padding: 4px 14px 14px; }
+.island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 98px; height: 27px; border-radius: 99px; background: #000; z-index: 3; }
+.ph-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.ph-head .logo { width: 104px; }
+.ph-head h1 { font-size: 22px; font-weight: 680; letter-spacing: -.02em; }
+.ph-search { height: 42px; border-radius: 14px; padding: 0 14px; display: flex; align-items: center; gap: 9px; color: var(--txt3); font-size: 13.500px; margin-bottom: 12px; }
+.chips { display: flex; gap: 7px; margin-bottom: 14px; overflow: hidden; }
+.chip { padding: 7px 13px; border-radius: 99px; font-size: 12.500px; font-weight: 560; color: var(--txt2); background: rgba(255,255,255,.06); border: 1px solid var(--line); white-space: nowrap; }
+.chip.on { color: #fff; background: linear-gradient(135deg, var(--red-hi), var(--red)); border-color: rgba(255,130,140,.6); box-shadow: 0 6px 18px rgba(225,29,46,.4); }
+.mcar { display: flex; gap: 12px; padding: 10px; margin-bottom: 11px; border-radius: 20px; }
+.mcar .photo { width: 104px; height: 88px; flex: none; border-radius: 13px; }
+.mcar .photo svg { width: 88%; margin-bottom: 14px; }
+.mcar h3 { font-size: 14.500px; font-weight: 620; margin-top: 2px; }
+.mcar .meta { color: var(--txt3); font-size: 12px; margin: 2px 0 7px; }
+.mcar .price { font-size: 15.500px; font-weight: 680; }
+.mcar .l2 { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.tab { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 66px; border-radius: 26px; display: flex; align-items: center; justify-content: space-around; z-index: 2; background: rgba(20,20,22,.6); }
+.tab a { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10.500px; font-weight: 560; color: var(--txt3); width: 62px; }
+.tab a svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.700; stroke-linecap: round; stroke-linejoin: round; }
+.tab a.on { color: #fff; } .tab a.on svg { stroke: var(--red-hi); filter: drop-shadow(0 0 8px rgba(255,77,90,.9)); }
+
+.back { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--txt2); margin-bottom: 12px; }
+.client { padding: 16px; margin-bottom: 12px; border-radius: 20px; }
+.client .hd { display: flex; align-items: center; gap: 12px; }
+.client .avatar { width: 44px; height: 44px; font-size: 15px; }
+.client h2 { font-size: 17px; font-weight: 660; } .client p { font-size: 12.500px; color: var(--txt2); margin-top: 2px; }
+.prog { margin-top: 14px; } .prog .track { height: 7px; } .prog small { display: flex; justify-content: space-between; font-size: 11.500px; color: var(--txt2); margin-bottom: 7px; }
+.seg { display: flex; padding: 4px; border-radius: 14px; margin-bottom: 12px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.seg span { flex: 1; text-align: center; padding: 8px 0; font-size: 12.500px; font-weight: 580; border-radius: 10px; color: var(--txt2); }
+.seg span.on { color: #fff; background: rgba(255,255,255,.13); box-shadow: inset 0 1px 0 rgba(255,255,255,.2); }
+.docs { padding: 6px 14px; border-radius: 20px; }
+.doc { display: flex; align-items: center; gap: 11px; padding: 11px 0; border-bottom: 1px solid rgba(255,255,255,.07); font-size: 13.500px; }
+.doc:last-child { border: 0; }
+.doc .ck { width: 22px; height: 22px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.doc .ck.y { background: rgba(70,224,160,.16); color: var(--ok); border: 1px solid rgba(70,224,160,.4); }
+.doc .ck.n { background: rgba(255,77,90,.16); color: var(--red-hi); border: 1px solid rgba(255,77,90,.5); }
+.doc .ck.o { border: 1px dashed rgba(255,255,255,.3); }
+.doc small { margin-left: auto; color: var(--txt3); font-size: 12px; }
+.doc .add { margin-left: auto; font-size: 12px; font-weight: 620; color: #fff; padding: 5px 11px; border-radius: 99px; background: rgba(225,29,46,.3); border: 1px solid rgba(255,110,120,.5); }
+.doc.opt { color: var(--txt2); }
+.cta { position: absolute; left: 16px; right: 16px; bottom: 18px; z-index: 2; }
+.cta .btn { width: 100%; height: 50px; font-size: 15px; border-radius: 17px; }
+.cta p { text-align: center; font-size: 11.500px; color: var(--txt2); margin-top: 8px; }
+.cap { text-align: center; color: var(--txt3); font-size: 13px; letter-spacing: .1em; text-transform: uppercase; margin-top: 18px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f4f6"/><stop offset="1" stop-color="#8d8d95"/></linearGradient>
+    <linearGradient id="cr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5b66"/><stop offset="1" stop-color="#8f0d1a"/></linearGradient>
+    <linearGradient id="cd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a5a62"/><stop offset="1" stop-color="#1d1d21"/></linearGradient>
+    <symbol id="car" viewBox="0 0 200 72">
+      <path d="M8 50q1-12 20-15l26-15q9-6 22-6h44q13 0 23 8l18 14q22 2 28 10l3 8q0 5-5 5h-15a15 15 0 0 0-30 0H68a15 15 0 0 0-30 0H15q-7 0-7-9z"/>
+      <path d="M62 22q7-4 15-4h20v16H44zM103 18h17q10 0 18 6l12 10h-47z" fill="rgba(0,0,0,.62)"/>
+      <circle cx="53" cy="58" r="11" fill="#0a0a0c" stroke="rgba(255,255,255,.5)" stroke-width="2"/><circle cx="157" cy="58" r="11" fill="#0a0a0c" stroke="rgba(255,255,255,.5)" stroke-width="2"/>
+    </symbol>
+    <symbol id="i-dash" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></symbol>
+    <symbol id="i-car" viewBox="0 0 24 24"><path d="M3 13l2-5.500A3 3 0 0 1 7.800 5.500h8.400A3 3 0 0 1 19 7.500L21 13v5h-3v-2H6v2H3z"/><circle cx="7.500" cy="13.500" r="1"/><circle cx="16.500" cy="13.500" r="1"/></symbol>
+    <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v8M9.500 10v8M14.500 10v8M19 10v8M3 20h18"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c.500-4 3-6 6.500-6s6 2 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .800 3.200 2.600 3.500 5.500"/></symbol>
+    <symbol id="i-team" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c.600-4.500 3.500-7 8-7s7.400 2.500 8 7"/></symbol>
+    <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.900 4.900l2.100 2.100M17 17l2.100 2.100M4.900 19.100L7 17M17 7l2.100-2.100"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.500-3.500"/></symbol>
+    <symbol id="i-flow" viewBox="0 0 24 24"><path d="M4 6h10M4 12h16M4 18h7"/><circle cx="18" cy="6" r="2"/><circle cx="15" cy="18" r="2"/></symbol>
+  </defs>
+</svg>
+
+<div id="board">
+  <div class="board-head">
+    <span class="logo" style="width:210px"></span>
+    <p>App de estoque · proposta visual · vidro sobre preto</p>
+  </div>
+  <div class="row">
+
+    <!-- ================= DESKTOP ================= -->
+    <div>
+    <div class="screen desktop" id="desktop">
+      <div class="glow3"></div>
+      <aside class="glass side">
+        <span class="logo"></span>
+        <nav class="nav">
+          <a class="on"><svg><use href="#i-dash"/></svg>Painel</a>
+          <a><svg><use href="#i-car"/></svg>Estoque</a>
+          <a><svg><use href="#i-bank"/></svg>Financiamentos<b>4</b></a>
+          <a><svg><use href="#i-users"/></svg>Clientes</a>
+          <a><svg><use href="#i-team"/></svg>Vendedores</a>
+          <a><svg><use href="#i-cog"/></svg>Definições</a>
+        </nav>
+        <div class="me"><span class="avatar">BR</span><div><strong>Bruno Moreira</strong><small>Proprietário</small></div></div>
+      </aside>
+
+      <section class="main">
+        <div class="top">
+          <div><h1>Painel</h1><p>Novembro de 2026 · stand de Rio Mau</p></div>
+          <span class="sp"></span>
+          <div class="glass search"><svg width="17" height="17" style="stroke:currentColor;fill:none;stroke-width:1.800;stroke-linecap:round"><use href="#i-search"/></svg>Procurar carro ou cliente</div>
+          <span class="btn">Este mês ▾</span>
+          <span class="btn primary">+ Adicionar carro</span>
+        </div>
+
+        <div class="kpis">
+          <div class="glass kpi hero"><label>Carros vendidos</label><div class="v">14</div><div class="d">+3 face a outubro</div></div>
+          <div class="glass kpi"><label>Valor vendido</label><div class="v">312 400 €</div><div class="d"><em>+18 %</em> face a outubro</div></div>
+          <div class="glass kpi"><label>Taxa de aprovação</label><div class="v">68 %</div><div class="d">15 aprovados em 22 pedidos</div></div>
+          <div class="glass kpi"><label>Em financiamento</label><div class="v">6</div><div class="d">2 parados há mais de 3 dias</div></div>
+        </div>
+
+        <div class="grid2">
+          <div class="glass card">
+            <h2>Vendas por vendedor <small>quantidade · valor</small></h2>
+            <div class="bar"><span class="n">Ana Silva</span><div class="track"><i style="width:100%"></i></div><span class="val">6<small>138 900 €</small></span></div>
+            <div class="bar"><span class="n">Rui Costa</span><div class="track"><i style="width:67%"></i></div><span class="val">4<small>87 200 €</small></span></div>
+            <div class="bar"><span class="n">Marta Lopes</span><div class="track"><i style="width:50%"></i></div><span class="val">3<small>61 800 €</small></span></div>
+            <div class="bar" style="margin:0"><span class="n">Tiago Reis</span><div class="track"><i style="width:17%"></i></div><span class="val">1<small>24 500 €</small></span></div>
+          </div>
+          <div class="glass card funnel">
+            <h2>Funil de financiamento <small>processos ativos</small></h2>
+            <div class="bar"><span class="n">A aguardar envio</span><div class="track"><i style="width:100%"></i></div><span class="val">4</span></div>
+            <div class="bar warn"><span class="n">Em trâmite para o banco</span><div class="track"><i style="width:75%"></i></div><span class="val">3</span></div>
+            <div class="bar warn"><span class="n">Em análise</span><div class="track"><i style="width:50%"></i></div><span class="val">2</span></div>
+            <div class="bar ok" style="margin:0"><span class="n">Aprovado, por entregar</span><div class="track"><i style="width:75%"></i></div><span class="val">3</span></div>
+          </div>
+        </div>
+
+        <div class="cars">
+          <div class="glass car"><div class="photo"><span class="pill ok"><i></i><span>Disponível</span></span><svg viewBox="0 0 200 72" fill="url(#cg)"><use href="#car"/></svg></div>
+            <h3>BMW 320d Pack M</h3><p class="meta">2021 · 68 000 km · Em transporte</p>
+            <div class="foot"><span class="price">28 900 €</span><span class="when">Chega 22/11</span></div></div>
+          <div class="glass car"><div class="photo"><span class="pill warn"><i></i><span>Em financiamento</span></span><svg viewBox="0 0 200 72" fill="url(#cr)"><use href="#car"/></svg></div>
+            <h3>Audi A3 Sportback S line</h3><p class="meta">2020 · 81 000 km · Ana Silva</p>
+            <div class="foot"><span class="price">21 500 €</span><span class="when">Em análise</span></div></div>
+          <div class="glass car"><div class="photo"><span class="pill info"><i></i><span>Vendido</span></span><svg viewBox="0 0 200 72" fill="url(#cd)"><use href="#car"/></svg></div>
+            <h3>Mercedes A 180 d AMG</h3><p class="meta">2022 · 44 000 km · Rui Costa</p>
+            <div class="foot"><span class="price">27 400 €</span><span class="when">Entrega 02/12</span></div></div>
+          <div class="glass car"><div class="photo"><span class="pill ok"><i></i><span>Disponível</span></span><svg viewBox="0 0 200 72" fill="url(#cg)"><use href="#car"/></svg></div>
+            <h3>Peugeot 3008 GT Line</h3><p class="meta">2021 · 59 000 km · Em preparação</p>
+            <div class="foot"><span class="price">24 900 €</span><span class="when">Entrega a partir de 28/11</span></div></div>
+        </div>
+      </section>
+    </div>
+    <p class="cap">Computador · painel do proprietário</p>
+    </div>
+
+    <!-- ================= TELEMÓVEL 1 ================= -->
+    <div>
+    <div class="screen phone" id="phone1">
+      <span class="island"></span>
+      <div class="pin">
+        <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+        <div class="ph-head"><span class="logo"></span><span class="avatar">AS</span></div>
+        <div class="ph-head"><h1>Estoque</h1><span class="pill mute"><span>23 carros</span></span></div>
+        <div class="glass ph-search"><svg width="16" height="16" style="stroke:currentColor;fill:none;stroke-width:1.800;stroke-linecap:round"><use href="#i-search"/></svg>Procurar marca ou modelo</div>
+        <div class="chips"><span class="chip on">Disponíveis 14</span><span class="chip">Em financ. 6</span><span class="chip">Vendidos 3</span></div>
+
+        <div class="glass mcar"><div class="photo"><svg viewBox="0 0 200 72" fill="url(#cg)"><use href="#car"/></svg></div><div style="flex:1;min-width:0">
+          <h3>BMW 320d Pack M</h3><p class="meta">2021 · 68 000 km</p>
+          <span class="pill ok"><i></i><span>Disponível</span></span>
+          <div class="l2"><span class="price">28 900 €</span><span class="when" style="font-size:11px;color:var(--txt2)">Chega 22/11</span></div></div></div>
+        <div class="glass mcar"><div class="photo"><svg viewBox="0 0 200 72" fill="url(#cr)"><use href="#car"/></svg></div><div style="flex:1;min-width:0">
+          <h3>Renault Clio RS Line</h3><p class="meta">2022 · 31 000 km</p>
+          <span class="pill ok"><i></i><span>Disponível</span></span>
+          <div class="l2"><span class="price">17 900 €</span><span class="when" style="font-size:11px;color:var(--txt2)">Pronto para entrega</span></div></div></div>
+        <div class="glass mcar"><div class="photo"><svg viewBox="0 0 200 72" fill="url(#cd)"><use href="#car"/></svg></div><div style="flex:1;min-width:0">
+          <h3>Peugeot 3008 GT Line</h3><p class="meta">2021 · 59 000 km</p>
+          <span class="pill ok"><i></i><span>Disponível</span></span>
+          <div class="l2"><span class="price">24 900 €</span><span class="when" style="font-size:11px;color:var(--txt2)">Entrega 28/11</span></div></div></div>
+      </div>
+      <nav class="glass tab">
+        <a class="on"><svg><use href="#i-car"/></svg>Estoque</a>
+        <a><svg><use href="#i-users"/></svg>Clientes</a>
+        <a><svg><use href="#i-flow"/></svg>Processos</a>
+        <a><svg><use href="#i-dash"/></svg>Painel</a>
+      </nav>
+    </div>
+    <p class="cap">Telemóvel · estoque do vendedor</p>
+    </div>
+
+    <!-- ================= TELEMÓVEL 2 ================= -->
+    <div>
+    <div class="screen phone" id="phone2">
+      <span class="island"></span>
+      <div class="pin">
+        <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+        <div class="back">‹ Clientes</div>
+        <div class="glass client">
+          <div class="hd"><span class="avatar">JP</span><div><h2>João Pereira</h2><p>912 345 678 · 2.º titular: Sim</p></div></div>
+          <div class="prog"><small><span>Documentação</span><span>2 de 4 obrigatórios</span></small><div class="track"><i style="width:50%"></i></div></div>
+        </div>
+        <div class="seg"><span class="on">1.º titular</span><span>2.º titular</span></div>
+        <div class="glass docs">
+          <div class="doc"><span class="ck y">✓</span>Identidade<small>2 ficheiros</small></div>
+          <div class="doc"><span class="ck y">✓</span>Recibos de vencimento<small>3 de 4</small></div>
+          <div class="doc"><span class="ck n">!</span>NIB<span class="add">Adicionar</span></div>
+          <div class="doc"><span class="ck n">!</span>Comprovativo de morada<span class="add">Adicionar</span></div>
+          <div class="doc opt"><span class="ck o"></span>Contrato de trabalho<small>opcional</small></div>
+          <div class="doc opt"><span class="ck o"></span>IRS<small>opcional</small></div>
+          <div class="doc opt"><span class="ck o"></span>Mapa CRC<small>opcional</small></div>
+        </div>
+      </div>
+      <div class="cta"><span class="btn primary">Ligar a um carro</span><p>Faltam 2 documentos obrigatórios</p></div>
+    </div>
+    <p class="cap">Telemóvel · documentos do cliente</p>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>

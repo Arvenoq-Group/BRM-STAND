@@ -1,0 +1,36 @@
+# BRM stand — próxima sessão
+
+Atualizado em 13/11/2026.
+
+## Onde está
+
+- **Publicado:** https://brm-stand.vercel.app (Vercel, time `brm13`, função em Dublin; Postgres no Supabase, projeto "BRM", Irlanda).
+- **V1 completa:** início de sessão e permissões, perfil com fotografia, definições, estoque com fotografias, leads e clientes com documentos e segundo titular, liberações, processos de venda com trava do carro, fila de financiamentos, painel e limpeza automática aos 6 meses.
+- **Testes:** `npm test` — 56 a passar (base de dados embutida).
+- **Preços e páginas públicas** (14/11/2026): o preço do carro é o sugerido pelo proprietário; cada vendedor define o seu preço por carro. Páginas públicas sem sessão: `/c/<código>` (um carro; a do stand com o preço sugerido e a marca do stand, a do vendedor com o preço e o contacto dele, sem a marca do stand) e `/v/<código>` (todos os carros disponíveis de um vendedor). O botão de WhatsApp abre um popup com "Enviar com link" e "Enviar sem link".
+- **Painel com metas e comissões** (13/11/2026): ranking de vendedores, meta mensal, comissão por venda fixada na aprovação, marcação de comissões pagas. Meta e comissão são definidas vendedor a vendedor, em Vendedores → Editar (decisão do dono em 13/11/2026: não há regra geral do stand).
+- **Estoque** (13/11/2026): documentos do carro só para o proprietário, 11 fotografias padrão (a da frente é a capa), combustível e caixa, faixa de Reservado/Vendido/Entregue no cartão e botão de WhatsApp (partilha do sistema com a fotografia de capa; no computador abre o WhatsApp com o texto e descarrega a fotografia).
+- **Design:** proposta visual 01 (preto, vidro, vermelho) com menu flutuante e movimento, aprovada pelo dono em 13/11/2026.
+
+## Como publicar
+
+`python3 scripts/publicar.py` (lê o token de `.env.local`). Um `git push` **não** publica: a Vercel gratuita não liga repositórios privados de organizações.
+
+## Por fazer
+
+1. **Teste do dono em produção.** Nada do que precisa de sessão iniciada foi conferido em produção (só na cópia local): adicionar carro e fotografias, enviar um documento grande pelo telemóvel, ligar cliente a carro, aprovar e entregar.
+2. **GitHub.** O repositório `Arvenoq-Group/BRM-STAND` está atrás do que está publicado. O push é do dono.
+3. **Certificado da base de dados.** Está `PG_SSL_NO_VERIFY=1`; trocar por `DATABASE_CA_CERT` antes de entrarem dados reais de clientes.
+4. **Espaço.** Fotografias e documentos ficam na base de dados (500 MB no plano gratuito do Supabase). Decidir se passam para o Supabase Storage.
+5. **V2 do documento:** avisos por WhatsApp ou e-mail e exportação do painel.
+
+## Decisões tomadas sem o dono (pode reverter)
+
+- "Marca branca" nas páginas do vendedor: sem logótipo, nome ou telefone do stand; só o nome, a fotografia e o telefone do vendedor.
+- O valor da venda e a comissão continuam a ser calculados sobre o preço sugerido do carro, não sobre o preço do vendedor.
+
+- Propostas 12.1 a 12.5 do `documento-do-app.md` adotadas como estavam.
+- Os documentos só podem ser enviados depois de registado o consentimento do cliente.
+- Vendedor liberado: vê, junta documentos e mexe nos estados do banco; não aprova, não entrega, não liga a outro carro.
+- Um cliente arquivado (carro entregue) pode voltar a ser ligado a outro carro.
+- Comissões: a meta é em número de carros por mês; a comissão é percentagem do preço ou valor fixo por carro; só fica "a pagar" depois de o carro ser entregue; o vendedor vê a sua própria comissão.

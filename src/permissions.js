@@ -11,6 +11,9 @@ const PERMISSIONS = [
   { key: 'users.reset_password', group: 'Equipa', label: 'Repor a palavra-passe de outro utilizador', owner: 'total', seller: 'nao' },
   { key: 'audit.view', group: 'Equipa', label: 'Ver o registo de atividade', owner: 'total', seller: 'nao' },
   { key: 'account.password', group: 'Conta', label: 'Alterar a própria palavra-passe', owner: 'total', seller: 'total' },
+  { key: 'account.profile', group: 'Conta', label: 'Alterar o próprio nome, telefone e fotografia', owner: 'total', seller: 'total' },
+
+  { key: 'settings.manage', group: 'Stand', label: 'Alterar os dados do stand nas definições', owner: 'total', seller: 'nao' },
 
   { key: 'cars.view', group: 'Estoque', label: 'Ver o estoque completo', owner: 'total', seller: 'total' },
   { key: 'cars.manage', group: 'Estoque', label: 'Adicionar e editar carros, fotos, datas e situação', owner: 'total', seller: 'nao' },
@@ -26,6 +29,7 @@ const PERMISSIONS = [
   { key: 'processes.status', group: 'Vendas', label: 'Atualizar o estado do financiamento', owner: 'total', seller: 'proprios', note: 'Vendedor: só em clientes que o proprietário lhe liberou.' },
   { key: 'processes.deliver', group: 'Vendas', label: 'Definir a data de entrega e marcar como entregue', owner: 'total', seller: 'nao' },
 
+  { key: 'commissions.manage', group: 'Painel', label: 'Definir metas e comissões e marcar comissões como pagas', owner: 'total', seller: 'nao' },
   { key: 'dashboard.view', group: 'Painel', label: 'Ver o painel', owner: 'total', seller: 'proprios', note: 'Vendedor: só os seus números.' },
 ];
 

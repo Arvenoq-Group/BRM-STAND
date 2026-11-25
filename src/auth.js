@@ -9,9 +9,13 @@ const {
   rateLimit, accountDelay, accountFailed, accountOk, housekeeping, route,
 } = require('./core');
 const { ROLES, PERMISSIONS, scopesFor } = require('./permissions');
+const { photoUrl, phoneOf, standName, getSettings } = require('./profile');
+const { ownTerms, ruleText } = require('./commissions');
 
 const publicUser = (u) => u && {
   id: u.id, name: u.name, email: u.email, role: u.role, active: !!u.active,
+  phone: u.phone || null, photo: photoUrl(u),
+  goalCars: u.goal_cars ?? null, commissionType: u.commission_type || null, commissionValue: u.commission_value ?? null,
   mustChangePassword: !!u.must_change_password, lastLoginAt: u.last_login_at, createdAt: u.created_at,
 };
 const userCount = async (run = q) => (await run('SELECT COUNT(*)::int AS n FROM users'))[0].n;
@@ -30,9 +34,11 @@ const sameText = (a, b) => {
 
 // Estado inicial do app: há configuração por fazer? quem está em sessão? o que pode fazer?
 route('GET', /^\/api\/state$/, async ({ req, user }) => {
-  const setupNeeded = (await userCount()) === 0;
+  const [count, name, stand] = await Promise.all([userCount(), standName(), user ? getSettings() : null]);
+  const setupNeeded = count === 0;
   return {
-    standName: config.standName,
+    standName: name,
+    standPhone: stand ? stand.phone : null, // só com sessão: entra na mensagem de partilha dos carros
     setupNeeded,
     setupMode: setupNeeded ? setupMode(req) : null,
     user: publicUser(user),
@@ -140,8 +146,11 @@ route('PATCH', /^\/api\/users\/(\d+)$/, async ({ req, user, params, body: b }) =
     if (!u) throw new HttpError(404, 'Utilizador não encontrado.');
     const name = 'name' in b ? str(b.name, 80, { required: true, label: 'Nome' }) : u.name;
     const email = 'email' in b ? emailOf(b.email) : u.email;
+    const phone = 'phone' in b ? phoneOf(b.phone) : u.phone;
     const role = 'role' in b ? roleOf(b.role) : u.role;
     const active = 'active' in b ? !!b.active : u.active;
+    // Meta mensal e comissão deste vendedor (vazio = sem meta, sem comissão).
+    const own = ownTerms(b, u);
 
     if (email !== u.email && (await run('SELECT 1 FROM users WHERE email = $1 AND id <> $2', [email, id])).length) {
       throw new HttpError(409, 'Já existe um utilizador com este e-mail.');
@@ -152,12 +161,16 @@ route('PATCH', /^\/api\/users\/(\d+)$/, async ({ req, user, params, body: b }) =
       const owners = (await run(`SELECT COUNT(*)::int AS n FROM users WHERE role = 'owner' AND active`))[0].n;
       if (owners <= 1) throw bad('Tem de existir pelo menos um proprietário ativo.');
     }
-    await run('UPDATE users SET name = $1, email = $2, role = $3, active = $4 WHERE id = $5', [name, email, role, active, id]);
+    await run('UPDATE users SET name = $1, email = $2, role = $3, active = $4, phone = $5, goal_cars = $7, commission_type = $8, commission_value = $9 WHERE id = $6',
+      [name, email, role, active, phone, id, own.goal, own.type, own.value]);
 
     const changes = [];
     if (name !== u.name) changes.push(`nome → ${name}`);
     if (email !== u.email) changes.push(`e-mail → ${email}`);
+    if (phone !== u.phone) changes.push(phone ? `telefone → ${phone}` : 'telefone removido');
     if (role !== u.role) changes.push(`perfil → ${ROLES[role]}`);
+    if (own.goal !== (u.goal_cars ?? null)) changes.push(own.goal === null ? 'meta removida' : `meta → ${own.goal} carros por mês`);
+    if (own.type !== (u.commission_type || null) || own.value !== (u.commission_value ?? null)) changes.push(own.type ? `comissão → ${ruleText(own)}` : 'comissão removida');
     if (active !== u.active) changes.push(active ? 'reativado' : 'desativado');
     // Perde o acesso, muda de perfil ou muda de e-mail: as sessões abertas deixam de valer.
     if (!active || role !== u.role || email !== u.email) await revokeSessions(id, id === user.id ? req : null, run);

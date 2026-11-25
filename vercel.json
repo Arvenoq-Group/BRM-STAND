@@ -3,7 +3,7 @@
   "framework": null,
   "outputDirectory": "public",
   "regions": [
-    "fra1"
+    "dub1"
   ],
   "functions": {
     "api/index.js": {
@@ -13,6 +13,14 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
+      "destination": "/api"
+    },
+    {
+      "source": "/c/(.*)",
+      "destination": "/api"
+    },
+    {
+      "source": "/v/(.*)",
       "destination": "/api"
     }
   ],
@@ -50,6 +58,12 @@
           "value": "public, max-age=86400"
         }
       ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/daily",
+      "schedule": "0 4 * * *"
     }
   ]
 }

@@ -35,7 +35,8 @@ function client() {
     if (set) cookie = set.split(';')[0];
     return { status: res.status, body: await res.json().catch(() => null), setCookie: set };
   };
-  return { get: (p) => call('GET', p), post: (p, b, h) => call('POST', p, b, h), patch: (p, b) => call('PATCH', p, b) };
+  return { get: (p) => call('GET', p), post: (p, b, h) => call('POST', p, b, h), patch: (p, b) => call('PATCH', p, b),
+    put: (p, b) => call('PUT', p, b), del: (p) => call('DELETE', p), cookie: () => cookie };
 }
 
 const owner = client(), seller = client(), anon = client();
@@ -212,4 +213,88 @@ test('ficheiros fora da pasta pública não são servidos', async () => {
     const text = await res.text();
     assert.ok(!text.includes("require('node:"), `${p} expôs código do servidor`);
   }
+});
+
+// ---------------------------------------------------------------- perfil, fotografia e definições
+// Um JPEG mínimo válido (1×1) e um ficheiro que só diz ser imagem.
+const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=';
+const FAKE = `data:image/jpeg;base64,${Buffer.from('<script>alert(1)</script>').toString('base64')}`;
+
+test('perfil: cada um altera o próprio nome e telefone, e nada mais', async () => {
+  const o = client(), s = client();
+  assert.equal((await o.post('/api/login', { email: OWNER.email, password: OWNER.password })).status, 200);
+  const made = await o.post('/api/users', { name: 'Rita Perfil', email: 'rita@teste.pt', role: 'seller', password: 'provisoria-7' });
+  assert.equal(made.status, 200);
+  await s.post('/api/login', { email: 'rita@teste.pt', password: 'provisoria-7' });
+  assert.equal((await s.patch('/api/me', { name: 'Rita' })).status, 403, 'antes de trocar a palavra-passe provisória não altera o perfil');
+  await s.post('/api/me/password', { current: 'provisoria-7', password: 'definitiva-rita-1' });
+
+  assert.equal((await s.patch('/api/me', { name: 'Rita Sousa', phone: '+351 912 345 678' })).status, 200);
+  let me = (await s.get('/api/state')).body.user;
+  assert.equal(me.name, 'Rita Sousa'); assert.equal(me.phone, '+351 912 345 678'); assert.equal(me.photo, null);
+  assert.equal((await s.patch('/api/me', { name: '' })).status, 400);
+  assert.equal((await s.patch('/api/me', { phone: 'liga-me' })).status, 400);
+  // Campos que não são do perfil são ignorados: não muda de perfil nem de e-mail por aqui.
+  assert.equal((await s.patch('/api/me', { role: 'owner', email: 'outro@teste.pt', active: false })).status, 200);
+  me = (await s.get('/api/state')).body.user;
+  assert.equal(me.role, 'seller'); assert.equal(me.email, 'rita@teste.pt');
+  assert.equal((await s.patch('/api/me', { phone: '' })).status, 200);
+  assert.equal((await s.get('/api/state')).body.user.phone, null);
+  assert.equal((await anon.patch('/api/me', { name: 'X' })).status, 401);
+
+  // Fotografia própria
+  assert.equal((await s.put('/api/me/photo', { image: FAKE })).status, 400, 'o conteúdo tem de ser mesmo uma imagem');
+  assert.equal((await s.put('/api/me/photo', { image: 'https://exemplo.pt/foto.jpg' })).status, 400);
+  assert.equal((await s.put('/api/me/photo', { image: `data:image/jpeg;base64,${'A'.repeat(190000)}` })).status, 413);
+  assert.equal((await s.put('/api/me/photo', { image: JPEG })).status, 200);
+  me = (await s.get('/api/state')).body.user;
+  assert.match(me.photo, new RegExp(`^/api/users/${made.body.id}/photo\\?v=[0-9a-f]+$`));
+  const img = await fetch(BASE + me.photo, { headers: { Cookie: s.cookie() } });
+  assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/jpeg');
+  assert.match(img.headers.get('cache-control'), /private/); assert.equal(img.headers.get('x-content-type-options'), 'nosniff');
+  assert.deepEqual(Buffer.from(await img.arrayBuffer()), Buffer.from(JPEG.split(',')[1], 'base64'));
+  assert.equal((await fetch(BASE + me.photo)).status, 401, 'sem sessão não se vê a fotografia');
+  assert.equal((await fetch(BASE + me.photo, { headers: { Cookie: o.cookie() } })).status, 200, 'a equipa vê a fotografia');
+  assert.ok((await o.get('/api/users')).body.find((u) => u.id === made.body.id).photo, 'aparece na lista de utilizadores');
+
+  // Trocar muda o endereço (para o navegador não mostrar a antiga); remover apaga.
+  await s.put('/api/me/photo', { image: JPEG });
+  assert.notEqual((await s.get('/api/state')).body.user.photo, me.photo);
+  assert.equal((await s.del('/api/me/photo')).status, 200);
+  assert.equal((await s.get('/api/state')).body.user.photo, null);
+  assert.equal((await fetch(BASE + me.photo, { headers: { Cookie: s.cookie() } })).status, 404);
+
+  // O vendedor não mexe na fotografia de outra pessoa; o proprietário sim.
+  assert.equal((await s.put('/api/users/1/photo', { image: JPEG })).status, 403);
+  assert.equal((await s.del('/api/users/1/photo')).status, 403);
+  assert.equal((await o.put(`/api/users/${made.body.id}/photo`, { image: JPEG })).status, 200);
+  assert.ok((await s.get('/api/state')).body.user.photo);
+  assert.equal((await o.del(`/api/users/${made.body.id}/photo`)).status, 200);
+  assert.equal((await o.put('/api/users/99999/photo', { image: JPEG })).status, 404);
+  assert.equal((await o.patch(`/api/users/${made.body.id}`, { phone: '252 000 111' })).status, 200);
+  assert.equal((await s.get('/api/state')).body.user.phone, '252 000 111');
+  const actions = new Set((await o.get('/api/audit')).body.map((e) => e.action));
+  for (const a of ['profile_updated', 'photo_updated', 'photo_removed']) assert.ok(actions.has(a), `falta ${a}`);
+});
+
+test('definições do stand: só o proprietário lê e altera', async () => {
+  const o = client(), s = client();
+  assert.equal((await o.post('/api/login', { email: OWNER.email, password: OWNER.password })).status, 200);
+  await s.post('/api/login', { email: 'rita@teste.pt', password: 'definitiva-rita-1' });
+  assert.equal((await anon.get('/api/settings')).status, 401);
+  assert.equal((await s.get('/api/settings')).status, 403);
+  assert.equal((await s.put('/api/settings', { standName: 'Meu' })).status, 403);
+  assert.equal((await s.get('/api/state')).body.permissions['settings.manage'], 'nao');
+
+  assert.equal((await o.get('/api/settings')).body.standName, 'BRM Automóveis');
+  assert.equal((await o.put('/api/settings', { standName: '' })).status, 400);
+  assert.equal((await o.put('/api/settings', { nif: '123' })).status, 400);
+  assert.equal((await o.put('/api/settings', { email: 'sem-arroba' })).status, 400);
+  const r = await o.put('/api/settings', { standName: 'BRM Automóveis Lda', nif: '509123456', address: 'Rua do Stand, 10, Braga', phone: '253 000 000', email: 'geral@brm.pt', intruso: 'x' });
+  assert.equal(r.status, 200);
+  assert.deepEqual((await o.get('/api/settings')).body, { standName: 'BRM Automóveis Lda', nif: '509123456', address: 'Rua do Stand, 10, Braga', phone: '253 000 000', email: 'geral@brm.pt' });
+  assert.equal((await anon.get('/api/state')).body.standName, 'BRM Automóveis Lda');
+  assert.equal((await o.put('/api/settings', { nif: '' })).status, 200, 'campos opcionais podem ficar vazios');
+  assert.equal((await o.get('/api/settings')).body.nif, '');
+  assert.ok((await o.get('/api/audit')).body.some((e) => e.action === 'settings_updated'));
 });
