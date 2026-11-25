@@ -19,7 +19,7 @@ Atualizado em 13/11/2026.
 ## Por fazer
 
 1. **Teste do dono em produção.** Nada do que precisa de sessão iniciada foi conferido em produção (só na cópia local): adicionar carro e fotografias, enviar um documento grande pelo telemóvel, ligar cliente a carro, aprovar e entregar.
-2. **GitHub.** O repositório `Arvenoq-Group/BRM-STAND` está atrás do que está publicado. O push é do dono.
+2. ~~**GitHub.**~~ Feito em 25/11/2026: o repositório `Arvenoq-Group/BRM-STAND` está igual ao publicado (`1cb5555`).
 3. **Certificado da base de dados.** Está `PG_SSL_NO_VERIFY=1`; trocar por `DATABASE_CA_CERT` antes de entrarem dados reais de clientes.
 4. **Espaço.** Fotografias e documentos ficam na base de dados (500 MB no plano gratuito do Supabase). Decidir se passam para o Supabase Storage.
 5. **V2 do documento:** avisos por WhatsApp ou e-mail e exportação do painel.

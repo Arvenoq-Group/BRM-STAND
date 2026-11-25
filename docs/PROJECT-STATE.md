@@ -20,7 +20,7 @@ language: pt-PT
 | # | O que precisa do dono | Porquê | Desde |
 |---|---|---|---|
 | 1 | Testar em produção tudo o que precisa de sessão iniciada: adicionar carro e fotografias, enviar um documento grande pelo telemóvel, ligar cliente a carro, aprovar e entregar | até hoje só foi conferido na cópia local | 2026-11-13 |
-| 2 | Push para `Arvenoq-Group/BRM-STAND` (commit da V1 já feito em 2026-11-25) | o GitHub só tem o módulo 1 (2 commits, 13/11) | 2026-11-25 |
+| 2 | ~~Push para `Arvenoq-Group/BRM-STAND`~~ FEITO em 2026-11-25 pelo dono (`1cb5555`; local e GitHub iguais) | — | 2026-11-25 |
 | 3 | Trocar `PG_SSL_NO_VERIFY=1` por `DATABASE_CA_CERT` | tem de estar feito antes de entrarem dados reais de clientes | 2026-11-13 |
 | 4 | Decidir se fotografias e documentos passam para o Supabase Storage | hoje ficam na base de dados, e o plano gratuito tem 500 MB | 2026-11-13 |
 | 5 | Passar a Vercel para o plano pago antes de o stand usar o app | o plano gratuito é só para uso não comercial | 2026-11-13 |
